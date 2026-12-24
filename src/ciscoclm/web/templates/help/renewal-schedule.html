@@ -1,0 +1,27 @@
+<h2>Renewal Schedule</h2>
+<p>System > Renewal Schedule sets when Cisco CLM renews certificates by itself. The page works as every settings page (see
+<a href="{{ help_url }}/cucm-settings">CUCM Settings</a>), and applies to the next run without a restart.</p>
+
+<h3>Fields</h3>
+<dl>
+  <dt>Daily Renewal</dt>
+  <dd>Yes: every day, Cisco CLM reads every certificate that has Renew Automatically, and renews the ones that are due.
+    No: only the runs you start.</dd>
+  <dt>Time of Day (required)</dt>
+  <dd>When the daily run starts, in the time zone of <a href="{{ help_url }}/site-access">Configuration Site Access</a>.
+    Services restart when a certificate is renewed: choose a quiet hour.</dd>
+  <dt>Renew Before the End (days, required)</dt>
+  <dd>A certificate is due when it has fewer days left than this. Let's Encrypt's certificates last 90 days: 30 leaves a
+    month to repair what prevents a renewal. A certificate may have its own number on its page.</dd>
+</dl>
+
+<h3>When is a certificate renewed?</h3>
+<p>When it nears its end, when another authority than the one chosen signed it, or when a name was added on its page since the
+last one. When a certificate cannot be <b>read</b>, Cisco CLM renews nothing: the run says so, and the next one tries
+again.</p>
+
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="{{ help_url }}/certificates">Certificate</a></li>
+  <li><a href="{{ help_url }}/runs">Run History</a></li>
+</ul>

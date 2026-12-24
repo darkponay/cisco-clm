@@ -1,0 +1,31 @@
+<h2>DNS Account</h2>
+<p>Certificates > DNS Account lists the accounts Cisco CLM writes DNS records with. Let's Encrypt signs for a name only once it
+has read a record <code>_acme-challenge</code> that Cisco CLM puts in the name's domain, then removes. A certificate of an
+internal authority needs none.</p>
+
+<h3>Fields</h3>
+<dl>
+  <dt>Provider</dt>
+  <dd>Cloudflare, DigitalOcean, Gandi LiveDNS, Infomaniak, OVHcloud, or your own DNS server through signed updates (RFC 2136:
+    BIND, Knot, PowerDNS…). Selected when the account is added.</dd>
+  <dt>Its keys or token</dt>
+  <dd>Kept in Cisco CLM's database and never shown again. Give the token the fewest rights the provider allows: the DNS
+    records of the domains below.</dd>
+  <dt>Domains (required)</dt>
+  <dd>The domains this account writes for, each with everything under it. A name goes to the account that has the closest
+    domain.</dd>
+</dl>
+
+<h3>Another provider</h3>
+<p>Delegate the record: in the domain's zone, make <code>_acme-challenge.cucm-pub.example.net</code> a CNAME to a name of a
+domain held by one of the providers above, and list <b>that</b> domain here. Cisco CLM follows the CNAME.</p>
+
+<h3>Test</h3>
+<p>Asks the provider for the zone of each domain, and writes nothing. A certificate's Test Renewal writes and removes the real
+records.</p>
+
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="{{ help_url }}/lets-encrypt-settings">Let's Encrypt Settings</a></li>
+  <li><a href="{{ help_url }}/certificates">Certificate</a></li>
+</ul>

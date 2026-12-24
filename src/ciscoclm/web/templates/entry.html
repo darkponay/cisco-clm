@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% import "_fields.html" as fx %}
+{#- A configuration page (web/entry.py): a server, a certificate, a certificate authority, a DNS account, or “Add
+    New” (`new`). As CUCM's: the toolbar's actions, what is known of the entry, its fields, and the same
+    actions at the bottom. One form for the fields; an action with a `path` has its own. -#}
+{% block related %}
+<form method="get" action="{{ base }}/go" class="jumpmenu">
+  <label for="related">Related Links:</label>
+  <select id="related" name="to">
+    <option value="{{ back }}" selected>Back To Find/List</option>
+  </select>
+  <button type="submit">Go</button>
+</form>
+{% endblock %}
+{% macro buttons(bar) %}
+{%- set css = "tb-item" if bar else "formbutton" %}
+{%- if can_save %}
+<button type="submit" form="pageform" name="action" value="save" class="{{ css }}">{% if bar %}<span class="ci24 ci-save"></span>{% endif %}Save</button>
+{%- endif %}
+{%- if can_delete %}
+<button type="submit" form="deleteform" class="{{ css }}">{% if bar %}<span class="ci24 ci-delete"></span>{% endif %}{{ delete_label|default("Delete") }}</button>
+{%- endif %}
+{%- for a in actions %}
+<button type="submit" form="{{ "action" ~ loop.index if a.path else "pageform" }}"{% if not a.path %} name="action" value="{{ a.value }}"{% endif %} class="{{ css }}">{% if bar %}<span class="ci24 ci-{{ a.icon }}"></span>{% endif %}{{ a.label }}</button>
+{%- endfor %}
+{%- endmacro %}
+{% block toolbar %}{{ buttons(true) }}
+{%- if not new and add_path|default("") %}<a href="{{ base }}{{ add_path }}" class="tb-item"><span class="ci24 ci-new"></span>Add New</a>{% endif %}
+{% endblock %}
+{% block status %}
+{% with flash = flash + ([("error", error)] if error else []) %}{% include "_status.html" %}{% endwith %}
+{% endblock %}
+{% macro token() %}
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <input type="hidden" name="form" value="{{ form_token }}">
+{%- endmacro %}
+{% block content %}
+<form method="post" action="{{ base }}{{ save_to|default("") or (path if new else path ~ "/save") }}" id="pageform" autocomplete="off">
+  {{- token() }}
+  {%- for key, value in hidden.items() %}
+  <input type="hidden" name="{{ key }}" value="{{ value }}">
+  {%- endfor %}
+  {%- if digest %}
+  {#- The entry as the page was shown: a save over another admin's newer one is refused. #}
+  <input type="hidden" name="digest" value="{{ digest }}">
+  {%- endif %}
+  {#- The default button (Enter in a field): “Save”. #}
+  <button type="submit" name="action" value="save" class="visually-hidden" tabindex="-1" aria-hidden="true">Save</button>
+</form>
+{%- if can_delete %}
+<form method="post" action="{{ base }}{{ path }}/delete" id="deleteform">{{ token() }}
+</form>
+{%- endif %}
+{%- for a in actions if a.path %}
+<form method="post" action="{{ base }}{{ a.path }}" id="action{{ actions.index(a) + 1 }}">{{ token() }}
+  {%- for key, value in a.hidden.items() %}
+  <input type="hidden" name="{{ key }}" value="{{ value }}">
+  {%- endfor %}
+</form>
+{%- endfor %}
+
+<fieldset>
+  <legend>{{ facts_legend }}</legend>
+  <table class="facts" role="presentation">
+    {%- for label, text, icon in facts %}
+    <tr><th>{{ label }}{{ ":" if label else "" }}</th><td>{% if icon %}<span class="ci24 ci-{{ icon }}"></span> {% endif %}{% if "SHA-256" in label %}<span class="fingerprint">{{ text }}</span>{% else %}{{ text }}{% endif %}</td></tr>
+    {%- endfor %}
+  </table>
+</fieldset>
+
+{%- for section in sections %}
+<fieldset>
+  <legend>{{ section.legend }}</legend>
+  <table class="form" role="presentation">
+    {%- for row in section.rows %}
+    {%- set f = row.field %}
+    <tr><td>{{ fx.label(f) }}</td><td>{{ fx.input(f, row.text, autofocus=(new and loop.first and loop.index0 == 0 and section is sameas sections[0])) }}</td></tr>
+    {{ fx.problem(row.error) }}
+    {%- if row.info %}
+    <tr><td></td><td class="note origin">{{ f.label }}: {{ row.info }}</td></tr>
+    {%- endif %}
+    {%- if f.note %}
+    <tr><td></td><td class="note">{{ f.note }}</td></tr>
+    {%- endif %}
+    {%- endfor %}
+  </table>
+  {%- if section.note %}
+  <p class="note">{{ section.note }}</p>
+  {%- endif %}
+  {%- if chain and section.legend == "Server Identity" %}
+  {% include "_cert_list.html" %}
+  {%- endif %}
+</fieldset>
+{%- endfor %}
+
+{%- if root_key_path|default("") %}
+<fieldset>
+  <legend>Root Key</legend>
+  <form method="post" action="{{ base }}{{ root_key_path }}" autocomplete="off">{{ token() }}
+    <table class="form" role="presentation">
+      <tr><td><label for="passphrase">Passphrase</label></td><td><input id="passphrase" name="passphrase" type="password" maxlength="200" size="30" autocomplete="new-password"></td></tr>
+      <tr><td><label for="again">The Same Again</label></td><td><input id="again" name="again" type="password" maxlength="200" size="30" autocomplete="new-password"></td></tr>
+    </table>
+    <button type="submit" class="formbutton">Download the Root Key</button>
+  </form>
+  <form method="post" action="{{ base }}{{ root_key_path }}/delete">{{ token() }}
+    <button type="submit" class="formbutton">Delete the Root Key</button>
+  </form>
+  <p class="note">The file is encrypted with the passphrase you type (12 characters at least): without it, the key is lost. Reload this page after the download.</p>
+</fieldset>
+{%- endif %}
+
+{%- if links %}
+<fieldset>
+  <legend>{{ links_legend }}</legend>
+  <table class="facts" role="presentation">
+    {%- for to, text, detail in links %}
+    <tr><td><a href="{{ base }}{{ to }}">{{ text }}</a></td><td class="note">{{ detail }}</td></tr>
+    {%- endfor %}
+  </table>
+</fieldset>
+{%- endif %}
+
+{%- if issued %}
+<div class="findlist">
+  <div class="tabletitle"><span class="tt-title">Certificates Issued</span><span class="tt-item">({{ issued|length }})</span></div>
+  <div class="scroll">
+  <table class="grid">
+    <thead><tr><th>Signed On</th><th>Issuer</th><th>Names</th><th>State</th><th>File</th></tr></thead>
+    <tbody>
+      {%- for i in issued %}
+      <tr class="{{ loop.cycle('row-even', 'row-odd') }}">
+        <td>{{ i.at|when }}</td>
+        <td>{% if i.issuer == "production" %}Let's Encrypt{% elif i.issuer == "staging" %}Let's Encrypt (test service){% else %}Internal authority{% endif %}</td>
+        <td>{{ i.names|join(", ") }}</td>
+        <td>{{ issued_states[i.state] }}</td>
+        <td><a href="{{ base }}{{ path }}/issued/{{ i.id }}.pem">Download</a></td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{%- endif %}
+
+<fieldset class="buttonbar">
+  {{- buttons(false) }}
+  {%- if required %}
+  <div class="required-note">
+    <span class="ci24 ci-about"></span><span class="ci-required"></span><span class="req-text">- indicates required item.</span>
+  </div>
+  {%- endif %}
+</fieldset>
+{% endblock %}

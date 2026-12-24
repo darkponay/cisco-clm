@@ -1,0 +1,43 @@
+<h2>Let's Encrypt Settings</h2>
+<p>System > Let's Encrypt Settings sets how Cisco CLM asks Let's Encrypt for certificates. Let's Encrypt is a public
+authority: browsers, phones and other companies' servers trust it already. The page works as every settings page (see
+<a href="{{ help_url }}/cucm-settings">CUCM Settings</a>), and applies to the next run without a restart.</p>
+
+<h3>Fields</h3>
+<dl>
+  <dt>Let's Encrypt Service</dt>
+  <dd>Production, or the test service: with that one, Cisco CLM goes through every step but installs nothing, because nobody
+    trusts what it signs. A certificate's Test Renewal always uses the test service.</dd>
+  <dt>Subscriber Agreement Accepted</dt>
+  <dd>Let's Encrypt's agreement (the page links to it). Cisco CLM asks nothing of Let's Encrypt before you accept it.</dd>
+  <dt>Contact Address</dt>
+  <dd>An email address for the account, or nothing.</dd>
+  <dt>DNS Servers</dt>
+  <dd>The servers that tell Cisco CLM what the Internet sees of your domains. Set public ones when your internal DNS answers
+    for the same domains: Cisco CLM stops a renewal, before it asks Let's Encrypt anything, when their name servers all have
+    internal addresses.</dd>
+  <dt>DNS Propagation (seconds)</dt>
+  <dd>How long a new record may take to reach every name server of its domain.</dd>
+  <dt>Preferred Root</dt>
+  <dd>The root certificate to prefer when Let's Encrypt offers several chains.</dd>
+</dl>
+
+<h3>Let's Encrypt Account</h3>
+<p>Cisco CLM has one account at Let's Encrypt, made at the first request. Its key stays in Cisco CLM's database. The page
+shows the account's address, and the CAA record that names it.</p>
+
+<h3>CAA records</h3>
+<p>A domain's CAA records say which authorities may sign for it, and may name the accounts allowed (accounturi). A list that
+names other accounts and not this one <b>prevents every renewal</b>: Let's Encrypt refuses. Keep this account in the list when
+you clean up the zone. Check Account and CAA Records reads the records of every domain Let's Encrypt signs for, as each
+renewal does before it starts.</p>
+
+<h3>Limits</h3>
+<p>Let's Encrypt signs at most 5 certificates for exactly the same names in 7 days. Cisco CLM counts the ones it asked for, and
+stops before that limit. The test service does not count.</p>
+
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="{{ help_url }}/dns-accounts">DNS Account</a></li>
+  <li><a href="{{ help_url }}/certificates">Certificate</a></li>
+</ul>

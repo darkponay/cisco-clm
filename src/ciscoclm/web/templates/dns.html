@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{#- Certificates > DNS Account (web/dnsaccounts.py). -#}
+{% block toolbar %}<a href="{{ base }}/dns/new" class="tb-item"><span class="ci24 ci-new"></span>Add New</a>{% endblock %}
+{% block status %}
+{% with flash = flash + ([("warning", "No account writes for " ~ orphans|join(", ") ~ ": Let's Encrypt cannot validate them, unless a CNAME of their _acme-challenge record leads to one of the domains below.")] if orphans else []) %}{% include "_status.html" %}{% endwith %}
+{% endblock %}
+{% block content %}
+{% import "_findlist.html" as fl with context %}
+<div class="findlist">
+  {{ fl.title("DNS Account", listing) }}
+  {{ fl.search(listing, "Find DNS Account where", fields, ops) }}
+  <div class="scroll">
+  <table class="grid">
+    <thead>
+      <tr>
+        {{ fl.th(listing, "name", "Name") }}
+        {{ fl.th(listing, "provider", "Provider") }}
+        {{ fl.th(listing, "domains", "Domains") }}
+        <th>State</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr class="{{ loop.cycle('row-even', 'row-odd') }}">
+        <td><a href="{{ base }}/dns/{{ r.account.id }}">{{ r.account.name }}</a></td>
+        <td>{{ r.provider }}</td>
+        <td>{{ r.account.domains|join(", ") }}</td>
+        <td>{% if r.missing %}<span class="ci24 ci-warning"></span> {{ r.missing }}{% else %}Set{% endif %}</td>
+      </tr>
+      {% else %}
+      <tr class="noresult">
+        <td colspan="4">{% if listing.searched and listing.total %}No DNS account matches the search.{% else %}No DNS account yet. Certificates of an internal authority need none.{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {{ fl.pager(listing) }}
+</div>
+<fieldset class="buttonbar"><a href="{{ base }}/dns/new" class="cuesbutton">Add New</a></fieldset>
+{% endblock %}

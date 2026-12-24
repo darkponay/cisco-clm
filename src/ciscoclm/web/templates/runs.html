@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{#- Runs > Run History (web/runs.py). -#}
+{% block content %}
+{% import "_findlist.html" as fl with context %}
+<div class="findlist">
+  {{ fl.title("Run", listing) }}
+  {{ fl.search(listing, "Find Run where", fields, ops) }}
+  <div class="scroll">
+  <table class="grid">
+    <thead>
+      <tr>
+        {{ fl.th(listing, "started", "Started") }}
+        {{ fl.th(listing, "kind", "Run") }}
+        {{ fl.th(listing, "scope", "Certificates") }}
+        {{ fl.th(listing, "by", "Started By") }}
+        <th>Duration</th>
+        {{ fl.th(listing, "outcome", "Result") }}
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr class="{{ loop.cycle('row-even', 'row-odd') }}">
+        <td><a href="{{ base }}/runs/{{ r.run.id }}">{{ r.run.started_at|when }}</a></td>
+        <td>{{ r.kind }}</td>
+        <td>{{ r.scope }}</td>
+        <td>{{ r.by }}</td>
+        <td>{{ r.duration }}</td>
+        <td>{% if r.icon != "ok" %}<span class="ci24 ci-{{ r.icon }}"></span> {% endif %}{{ r.outcome }}</td>
+      </tr>
+      {% else %}
+      <tr class="noresult">
+        <td colspan="6">{% if listing.searched and listing.total %}No run matches the search.{% else %}No run yet: the first one is at the time of the Renewal Schedule, or “Check All” on Certificates > Certificate.{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {{ fl.pager(listing) }}
+</div>
+{% endblock %}

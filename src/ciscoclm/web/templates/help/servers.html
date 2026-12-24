@@ -1,0 +1,44 @@
+<h2>Server</h2>
+<p>Servers > Server lists the servers Cisco CLM connects to. Add each one by its own address: the publisher and each
+subscriber, each Expressway peer. A cluster's multi-server certificate needs only the publisher, but Cisco CLM restarts
+services, and adds authorities, only on the servers listed here.</p>
+
+<h3>Add New</h3>
+<p>Select the product first: Cisco Unified CM, IM and Presence Service, Unity Connection, Expressway-C, Expressway-E or
+Meeting Server. It cannot be changed later.</p>
+
+<h3>Account</h3>
+<dl>
+  <dt>Cisco Unified CM, IM and Presence Service, Unity Connection</dt>
+  <dd>The <b>Platform Administrator</b> is the account of Cisco Unified OS Administration and of the command line. The
+    <b>Application Administrator</b> is needed only for certificates whose services the command line cannot restart, such as
+    CallManager.</dd>
+  <dt>Expressway</dt>
+  <dd>An administrator with the access level Read-write, and both Web access and API access.</dd>
+  <dt>Meeting Server</dt>
+  <dd>An administrator of the MMP, the account used for SSH and SFTP.</dd>
+</dl>
+<p>A password is kept in Cisco CLM's database, and never shown again. For another address or account, type it again: a saved
+password is never sent elsewhere.</p>
+
+<h3>Server Identity</h3>
+<p>Cisco CLM sends a password only to the server it knows:</p>
+<dl>
+  <dt>Server Certificate</dt>
+  <dd>Needed when the certificate the server presents now was not signed by a public authority. Use the Certificate Presented
+    reads it, without trusting it, and puts it in the field: compare its SHA-256 fingerprint with the server's own, then
+    save. Cisco CLM recognizes by itself the certificates it installs later.</dd>
+  <dt>SSH Host Key</dt>
+  <dd>The fingerprint of the server's SSH key. Use the Host Key Presented reads it in the same way: compare it, then save.
+    Without it, Cisco CLM opens no SSH session.</dd>
+</dl>
+
+<h3>Test Connection</h3>
+<p>Logs in to the server with what is saved, in each way a renewal will, and changes nothing. A refused password stops the
+test at once, so as not to lock the account.</p>
+
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="{{ help_url }}/certificates">Certificate</a></li>
+  <li><a href="{{ help_url }}/trusted-authorities">Trusted Authorities</a></li>
+</ul>

@@ -1,0 +1,78 @@
+<h2>Certificate</h2>
+<p>Certificates > Certificate lists the certificates Cisco CLM keeps valid, with their end and their state as last read by a
+run or a check.</p>
+
+<h3>The list's buttons</h3>
+<dl>
+  <dt>Check All</dt>
+  <dd>Reads every certificate and every trust store. Changes nothing.</dd>
+  <dt>Renew What Is Due</dt>
+  <dd>What the <a href="{{ help_url }}/renewal-schedule">Renewal Schedule</a> does every day. It asks for a confirmation, with
+    the services that would restart.</dd>
+</dl>
+
+<h3>Status</h3>
+<dl>
+  <dt>Installed, not in service</dt>
+  <dd>The server holds the new certificate and still presents the old one: its services have not restarted.</dd>
+  <dt>Not readable, or Last check failed</dt>
+  <dd>Cisco CLM could not read the certificate. It does not renew one it cannot read: open the
+    <a href="{{ help_url }}/runs">run</a> to see why.</dd>
+</dl>
+
+<h3>Add New</h3>
+<p>Select a certificate of one of the servers. The page then proposes what suits it: names, services to restart, trust
+stores. Add a multi-server certificate once, on the publisher.</p>
+
+<h3>Certificate Information</h3>
+<dl>
+  <dt>Renew Automatically</dt>
+  <dd>No: the certificate stays in the list, and nobody renews it. A run started on its page still does.</dd>
+  <dt>Issuer</dt>
+  <dd>Let's Encrypt, or a <a href="{{ help_url }}/certificate-authorities">Certificate Authority</a> of your own. Change it, and
+    the next run renews the certificate with the new one.</dd>
+  <dt>Renew Before the End (days)</dt>
+  <dd>For this certificate only; empty: the general setting.</dd>
+</dl>
+
+<h3>Names</h3>
+<p>The common name and the other names, all of them full DNS names. Use the Names Installed copies the names of the certificate
+installed now: look at them, then save. A multi-server certificate must have the name of each node.</p>
+
+<h3>After the Installation</h3>
+<dl>
+  <dt>Put in Service</dt>
+  <dd>Yes: the services restart as soon as the certificate is installed. No: it waits for a restart you do yourself, and the
+    list says that it is not in service.</dd>
+  <dt>Services to Restart, Also Restart On</dt>
+  <dd>For Cisco Unified CM, IM and Presence Service and Unity Connection: the services, in order, and the other nodes that use
+    the same certificate.</dd>
+  <dt>Also as Client Certificate</dt>
+  <dd>For an Expressway from X15.5 on. An Expressway restarts as a whole; the Expressways of one run restart together.</dd>
+  <dt>Services, File Name</dt>
+  <dd>For a Meeting Server: the services that use the certificate, and the name of its files. The files in use are never
+    overwritten: Cisco CLM writes new ones, checks them, then switches.</dd>
+  <dt>Trust Stores, Also Trusted By</dt>
+  <dd>Where the authority of the new certificate is added before it is installed (see
+    <a href="{{ help_url }}/trusted-authorities">Trusted Authorities</a>).</dd>
+</dl>
+
+<h3>Buttons</h3>
+<dl>
+  <dt>Check</dt>
+  <dd>Reads this certificate.</dd>
+  <dt>Test Renewal</dt>
+  <dd>Goes through a renewal without installing anything: the server's request, the CAA and DNS records, and the validation by
+    Let's Encrypt's test service.</dd>
+  <dt>Renew Now</dt>
+  <dd>Renews it whatever time it has left, after a confirmation.</dd>
+  <dt>Delete</dt>
+  <dd>Cisco CLM forgets the certificate. The one on the server stays until it expires.</dd>
+</dl>
+<p>Certificates Issued lists the ones signed through Cisco CLM. Download gives the certificate and its chain, never a key.</p>
+
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="{{ help_url }}/servers">Server</a></li>
+  <li><a href="{{ help_url }}/runs">Run History</a></li>
+</ul>

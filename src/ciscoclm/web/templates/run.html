@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{#- One run (web/runs.py). While it lasts, the page loads itself again every few seconds, without a script;
+    “live=1” tells the server that nobody asked: such a load does not keep the session alive. -#}
+{% block head %}{% if live_seconds %}
+<meta http-equiv="refresh" content="{{ live_seconds }};url={{ base }}/runs/{{ row.run.id }}?live=1#last">{% endif %}{% endblock %}
+{% block related %}
+<form method="get" action="{{ base }}/go" class="jumpmenu">
+  <label for="related">Related Links:</label>
+  <select id="related" name="to">
+    <option value="runs" selected>Back To Find/List</option>
+    <option value="certificates">Certificates</option>
+  </select>
+  <button type="submit">Go</button>
+</form>
+{% endblock %}
+{% block status %}
+{% with flash = flash + [(row.icon, ("This run is in progress: the page follows it. It goes on if you leave." if live_seconds else row.outcome ~ "."))] %}{% include "_status.html" %}{% endwith %}
+{% endblock %}
+{% block content %}
+<fieldset>
+  <legend>Run Details</legend>
+  <table class="facts" role="presentation">
+    <tr><th>Run:</th><td>{{ row.kind }}</td></tr>
+    <tr><th>Certificates:</th><td>{{ row.scope }}{% if row.run.kind == "renewal" and row.run.mode == "normal" %} <span class="note">({{ mode|lower }})</span>{% endif %}</td></tr>
+    <tr><th>Started:</th><td>{{ row.run.started_at|when }}, by {{ row.by }}</td></tr>
+    {%- if row.duration %}
+    <tr><th>Duration:</th><td>{{ row.duration }}</td></tr>
+    {%- endif %}
+  </table>
+</fieldset>
+{%- if results %}
+<div class="findlist">
+  <div class="tabletitle"><span class="tt-title">Results</span><span class="tt-item">({{ results|length }})</span></div>
+  <div class="scroll">
+  <table class="grid">
+    <thead><tr><th>Certificate or Server</th><th>Result</th><th>Details</th></tr></thead>
+    <tbody>
+      {%- for subject, action, detail in results %}
+      <tr class="{{ loop.cycle('row-even', 'row-odd') }}"><td>{{ subject }}</td><td>{{ action }}</td><td>{{ detail }}</td></tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{%- endif %}
+<div class="findlist">
+  <div class="tabletitle"><span class="tt-title">Everything It Did</span><span class="tt-item">({{ events|length }})</span></div>
+  <div class="scroll">
+  <table class="grid run-events">
+    <thead><tr><th>Time</th><th>Certificate or Server</th><th>What</th></tr></thead>
+    <tbody>
+      {%- for e in events %}
+      <tr class="{{ loop.cycle('row-even', 'row-odd') }}"><td>{{ e.at|clock }}</td><td>{{ e.subject }}</td><td>{% if e.level in ("warning", "error") %}<span class="ci24 ci-{{ e.level }}"></span> {% endif %}{{ e.text }}</td></tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div id="last"></div>
+</div>
+{% endblock %}

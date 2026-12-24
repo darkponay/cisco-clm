@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{#- Certificates > Certificate: “Find and List Certificates” and their state, as last read (web/certificates.py).
+    The runs on all of them start from here (web/runs.py). -#}
+{% macro run(id, kind, label, icon, bar) %}
+<button type="submit" form="{{ id }}" class="{{ "tb-item" if bar else "formbutton" }}"{% if running %} disabled{% endif %}>{% if bar %}<span class="ci24 ci-{{ icon }}"></span>{% endif %}{{ label }}</button>
+{%- endmacro %}
+{% block toolbar %}<a href="{{ base }}/certificates/new" class="tb-item"><span class="ci24 ci-new"></span>Add New</a>
+{%- if managed %}{{ run("checkform", "check", "Check All", "refresh", true) }}{{ run("renewform", "renewal", "Renew What Is Due", "next", true) }}{% endif %}{% endblock %}
+{% block status %}
+{% set lines = [] %}
+{%- if attention %}{% set _ = lines.append(("warning", plural("{n} certificate to look at.", "{n} certificates to look at.", attention).format(n=attention))) %}{% endif %}
+{%- if managed and not schedule.enabled %}{% set _ = lines.append(("warning", "The daily renewal is off (System > Renewal Schedule): nothing is renewed by itself.")) %}{% endif %}
+{% with flash = flash + lines %}{% include "_status.html" %}{% endwith %}
+{% endblock %}
+{% block content %}
+{% import "_findlist.html" as fl with context %}
+{%- for id, kind in (("checkform", "check"), ("renewform", "renewal")) %}
+<form method="post" action="{{ base }}/runs/start" id="{{ id }}">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <input type="hidden" name="form" value="{{ form_token }}">
+  <input type="hidden" name="kind" value="{{ kind }}">
+</form>
+{%- endfor %}
+{%- if running %}
+<p><span class="ci24 ci-info"></span> A run is in progress: <a href="{{ base }}/runs/{{ running }}">see it</a>.</p>
+{%- endif %}
+<div class="findlist">
+  {{ fl.title("Certificate", listing) }}
+  {{ fl.search(listing, "Find Certificate where", fields, ops) }}
+  <div class="scroll">
+  <table class="grid">
+    <thead>
+      <tr>
+        {{ fl.th(listing, "name", "Name") }}
+        {{ fl.th(listing, "server", "Server") }}
+        {{ fl.th(listing, "service", "Certificate") }}
+        {{ fl.th(listing, "issuer", "Issuer") }}
+        {{ fl.th(listing, "end", "Expiration") }}
+        {{ fl.th(listing, "status", "Status") }}
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr class="{{ loop.cycle('row-even', 'row-odd') }}">
+        <td><a href="{{ base }}/certificates/{{ r.cert.id }}">{{ r.cert.name }}</a></td>
+        <td><a href="{{ base }}/servers/{{ r.server.id }}">{{ r.server.name }}</a></td>
+        <td>{{ r.service }}</td>
+        <td>{{ r.issuer }}</td>
+        <td>{% if r.status.cert %}{{ r.status.cert.not_after|when }}{% endif %}</td>
+        <td>{% if r.status.attention %}<span class="ci24 ci-{{ r.status.level }}"></span> {% endif %}{{ r.status.text }}</td>
+      </tr>
+      {% else %}
+      <tr class="noresult">
+        <td colspan="6">{% if listing.searched and listing.total %}No certificate matches the search.{% else %}No certificate yet: add its server (Servers > Server), then “Add New”.{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {{ fl.pager(listing) }}
+</div>
+<p class="note">As last read, by a run or a check. {% if schedule.enabled %}Every day at {{ schedule.time }}, Cisco CLM renews the ones with fewer than {{ schedule.days_before }} days left (System > <a href="{{ base }}/settings/renewal">Renewal Schedule</a>).{% endif %}</p>
+<fieldset class="buttonbar"><a href="{{ base }}/certificates/new" class="cuesbutton">Add New</a>
+  {%- if managed %}{{ run("checkform", "check", "Check All", "", false) }}{{ run("renewform", "renewal", "Renew What Is Due", "", false) }}{% endif %}</fieldset>
+{% endblock %}
