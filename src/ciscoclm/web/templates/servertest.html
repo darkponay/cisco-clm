@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{#- “Test Connection” while it lasts (web/servers.py). The page loads itself again every few seconds, without a
+    script; “live=1” tells the server that nobody asked: such a load does not keep the session alive. -#}
+{% block head %}
+<meta http-equiv="refresh" content="{{ live_seconds }};url={{ base }}/servers/{{ server.id }}/test?live=1">{% endblock %}
+{% block status %}
+{% with flash = flash + [("info", "The test is in progress: the page follows it. Do not start it again.")] %}{% include "_status.html" %}{% endwith %}
+{% endblock %}
+{% block content %}
+<fieldset>
+  <legend>Connection Test</legend>
+  <table class="facts" role="presentation">
+    <tr><th>Server:</th><td>{{ server.name }} ({{ server.host }})</td></tr>
+    <tr><th>Started:</th><td>{{ seconds }} seconds ago, by {{ by }}</td></tr>
+    {%- for what, state in steps %}
+    <tr><th>{{ what }}:</th><td>{{ state }}</td></tr>
+    {%- endfor %}
+  </table>
+  {%- if server.vos %}
+  <p class="note">The command line of a CUCM server takes up to a minute or two to open and to list the services.</p>
+  {%- endif %}
+</fieldset>
+{% endblock %}

@@ -657,7 +657,7 @@ def test_a_command_that_does_not_finish():
 
 def test_a_command_line_that_never_comes_or_closes():
     server = FakeServer({}, banner=[b"starting up, please wait ..."])
-    with pytest.raises(DeviceUnreachable, match="within 45 s while opening the command line"), server.shell():
+    with pytest.raises(DeviceUnreachable, match="within 120 s while opening the command line"), server.shell():
         pass
     assert server.closed
     server = FakeServer({LIST: [[b"A Cisco", b""]]})

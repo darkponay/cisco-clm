@@ -102,7 +102,7 @@ from ciscoclm.web.onlinehelp import HELP_PATH, HelpPages, long_date, topic_for
 from ciscoclm.web.runs import PATH as RUNS_PATH
 from ciscoclm.web.runs import RunPages
 from ciscoclm.web.servers import PATH as SERVERS_PATH
-from ciscoclm.web.servers import ServerPages
+from ciscoclm.web.servers import ConnectionTest, ServerPages
 from ciscoclm.web.sessions import (
     API_USER_FAILURES,
     MIN_REFUSAL_SECONDS,
@@ -277,6 +277,7 @@ class AdminViews(SetupPages, SettingsPages, CucmChecks, HelpPages, ServerPages, 
         self._tz = ZoneInfo(zone) if zone else None  # None: the server's time zone
         self._logging_in: set[str] = set()  # user IDs with a login check in progress
         self._cucm_tasks: set[asyncio.Task] = set()  # CUCM operations that outlived their page (see _bounded)
+        self._server_tests: dict[int, ConnectionTest] = {}  # “Test Connection” in progress, by server
         self._env = jinja2.Environment(
             loader=jinja2.PackageLoader("ciscoclm.web", "templates"),
             autoescape=True,

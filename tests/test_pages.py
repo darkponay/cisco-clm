@@ -7,6 +7,8 @@ import asyncio
 import dataclasses
 import html
 import re
+import threading
+import time
 
 import pytest
 from starlette.testclient import TestClient
@@ -16,6 +18,7 @@ from ciscoclm.certinfo import from_pem
 from ciscoclm.engine import Engine
 from ciscoclm.inventory import Authority
 from ciscoclm.server import State, create_app
+from ciscoclm.web import servers
 from ciscoclm.web.runs import described
 from tests.fakenet import FakeClients, Site, authority, public_certificate
 from tests.test_cli import EXAMPLE, EXAMPLE_SETTINGS
@@ -244,6 +247,43 @@ def test_the_connection_test_says_what_answers(pages):
     site.box("cucm-pub").refuses = True
     page = follow(client, post(client, admin, f"/ui/servers/{ids['pub']}/test"))
     assert "refuses the account" in text(page) and "Command line (SSH)" not in text(page)
+
+
+def test_a_slow_connection_test_is_followed_and_never_started_twice(pages, monkeypatch):
+    client, site, admin = pages
+    ids, gate, asked = lab(site), threading.Event(), []
+
+    class Slow:
+        def __enter__(self):
+            asked.append(1)
+            assert gate.wait(20)
+            return self
+
+        def __exit__(self, *exc):
+            pass
+
+        def service_states(self):
+            return {"Cisco Tomcat": "STARTED"}
+
+    monkeypatch.setattr(servers, "TEST_WAIT_SECONDS", 0.2)
+    monkeypatch.setattr(FakeClients, "shell", lambda self, server: Slow())
+    path = f"/ui/servers/{ids['pub']}/test"
+    try:
+        first = post(client, admin, path)
+        assert first.headers["location"].endswith(path)
+        page = follow(client, first)
+        assert "In progress..." in text(page) and "connected, tomcat certificate" in text(page)
+        assert 'http-equiv="refresh"' in page.text and "live=1" in page.text
+        assert post(client, admin, path).headers["location"].endswith(path) and len(asked) == 1
+    finally:
+        gate.set()
+    for _ in range(100):
+        page = client.get(f"{path}?live=1", follow_redirects=False)
+        if page.status_code == 303:
+            break
+        time.sleep(0.05)
+    assert "cucm-pub, Command line (SSH): connected, 1 service listed." in text(follow(client, page))
+    assert follow(client, client.get(path, follow_redirects=False)).status_code == 200  # over: the server's page
 
 
 def test_a_server_is_deleted_after_a_confirmation_once_nothing_uses_it(pages):

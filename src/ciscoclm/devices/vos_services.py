@@ -38,7 +38,7 @@ NOT_A_NETWORK_SERVICE = "Invalid service name for restart"
 # A terminal tall enough for the longest list, so that nothing is shown page by page.
 COLUMNS, ROWS = 80, 200
 QUIET_SECONDS = 0.2  # the prompt ends an answer once nothing follows it for this long
-PROMPT_SECONDS = 45.0  # the first one: "Command Line Interface is starting up, please wait ..."
+PROMPT_SECONDS = 120.0  # the first one: "Command Line Interface is starting up, please wait ..."
 COMMAND_SECONDS = 120.0
 RESTART_SECONDS = 360.0  # `utils service restart` itself
 STARTED_SECONDS = 660.0  # the restart, and the wait for STARTED after it

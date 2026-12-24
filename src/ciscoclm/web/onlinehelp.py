@@ -98,6 +98,7 @@ BY_TEMPLATE = {
     "trust.html": "trusted-authorities",
     "runs.html": "runs",
     "run.html": "runs",
+    "servertest.html": "servers",
 }
 BY_SETTINGS_PAGE = {"cucm": "cucm-settings", "renewal": "renewal-schedule", "acme": "lets-encrypt-settings",
                     "notify": "email-notifications", "access": "site-access"}

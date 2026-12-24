@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from starlette.requests import Request
@@ -96,7 +98,22 @@ CERT_NOTE = ("Compare the SHA-256 fingerprint of the first line below with the s
              "saving. It is now in “Server Certificate” (not saved yet).")
 KEY_NOTE = ("{host} presents the {kind} host key {key}: compare it with the server's own, from its console or from a "
             "computer that knows it already, before saving. It is now in “SSH Host Key” (not saved yet).")
-SLOW = "{name} is not answering yet: the test goes on. Its result will show on the next page you open."
+TEST_WAIT_SECONDS = 2.0  # a quicker test shows its result at once; a longer one, its progress
+TEST_LIVE_SECONDS = 3
+
+
+@dataclass
+class ConnectionTest:
+    """A “Test Connection” in progress: one at a time per server, as a CUCM server opens only a few command lines."""
+
+    by: str
+    steps: list[str]
+    done: dict[str, str] = field(default_factory=dict)  # step: what it said
+    started: float = field(default_factory=time.monotonic)
+
+    def states(self) -> list[tuple[str, str]]:
+        current = next((s for s in self.steps if s not in self.done), "")
+        return [(s, self.done.get(s) or ("In progress..." if s == current else "Waiting")) for s in self.steps]
 
 
 def account_kind(server_kind: str) -> str:
@@ -125,6 +142,7 @@ class ServerPages(EntryPages):
             Route(f"/ui{PATH}/{{id:int}}", self.server_page),
             Route(f"/ui{PATH}/{{id:int}}/save", self.server_save, methods=["POST"], max_body_size=ENTRY_BODY),
             Route(f"/ui{PATH}/{{id:int}}/test", self.server_test, methods=["POST"], max_body_size=SMALL),
+            Route(f"/ui{PATH}/{{id:int}}/test", self.server_test_page),
             Route(f"/ui{PATH}/{{id:int}}/delete", self.server_delete, methods=["POST"], max_body_size=SMALL),
         ]
 
@@ -307,18 +325,50 @@ class ServerPages(EntryPages):
         if server is None:
             return await self._missing(session, TITLE, "servers", NOT_FOUND)
 
+        if id in self._server_tests:  # a second click, or another admin
+            return self._redirect(f"{PATH}/{id}/test")
+        checks = self._server_checks(server)
+        test = self._server_tests[id] = ConnectionTest(session.userid, [what for what, _step in checks])
+
         async def work() -> bool:
-            for what, step in self._server_checks(server):
-                try:
-                    session.flash.append(("ok", f"{what}: {await step()}."))
-                except DeviceError as exc:
-                    log.warning("test of %s by %s: %s", server.name, session.userid, exc)
-                    session.flash.append(("error", f"{what}: {exc}."))
-                    break  # a refused password must not be sent a second time by the next check
+            results = []
+            try:
+                for what, step in checks:
+                    try:
+                        said, kind = f"{await step()}.", "ok"
+                    except DeviceError as exc:
+                        log.warning("test of %s by %s: %s", server.name, session.userid, exc)
+                        said, kind = f"{exc}.", "error"
+                    test.done[what] = said
+                    results.append((kind, f"{server.name}, {what}: {said}"))
+                    if kind == "error":
+                        break  # a refused password must not be sent a second time by the next check
+            except Exception:
+                log.exception("test of %s by %s", server.name, session.userid)
+                results.append(("error", f"{server.name}: the test met an unexpected error: see Cisco CLM's log "
+                                         "(journalctl -u cisco-clm)."))
+            finally:
+                del self._server_tests[id]
+                session.flash.extend(results)
             return True
 
-        await self._bounded(session, work(), busy=SLOW.format(name=server.name))
-        return self._redirect(f"{PATH}/{id}")
+        if await self._bounded(session, work(), busy=None, wait=TEST_WAIT_SECONDS):
+            return self._redirect(f"{PATH}/{id}")
+        return self._redirect(f"{PATH}/{id}/test")
+
+    async def server_test_page(self, request: Request) -> Response:
+        """A test in progress; the server's page, with the results, once it is over."""
+        id, live = request.path_params["id"], request.query_params.get("live") == "1"
+        session, refused = await self._guard(request, post=False, refresh=not live)
+        if refused is not None:
+            return refused
+        server, test = self.inventory.server(id), self._server_tests.get(id)
+        if server is None:
+            return await self._missing(session, TITLE, "servers", NOT_FOUND)
+        if test is None:
+            return self._redirect(f"{PATH}/{id}")
+        return self._render("servertest.html", session, title=TITLE, server=server, by=test.by, steps=test.states(),
+                            seconds=int(time.monotonic() - test.started), live_seconds=TEST_LIVE_SECONDS)
 
     def _server_checks(self, server: Server):
         clients = self.state.engine.clients(self.inventory)
