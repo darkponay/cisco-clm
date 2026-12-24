@@ -95,6 +95,12 @@ class Busy(Exception):
     """A run is in progress already."""
 
 
+def lacking(c: Certificate, installed: CertInfo) -> list[str]:
+    """The names set for this certificate that the one installed does not have. None for those whose request
+    the server fills in by itself."""
+    return [] if c.service in GUI_SERVICES else sorted({n.lower() for n in c.all_names} - installed.names_lower)
+
+
 def seen_outside(names: Iterable[str], accounts: Sequence[DnsAccount]) -> list[str]:
     """The names whose records only the public DNS shows. Not those of an account that writes to a DNS server of
     one's own (RFC 2136): it may well have an internal address, and send its zone to public ones."""
@@ -394,16 +400,18 @@ class _Run:
         if installed.expires_within(timedelta(days=days)):
             return f"it expires on {local_day(installed.not_after, self.zone)}, in " + plural(
                 "{n} day", "{n} days", installed.days_left).format(n=installed.days_left)
-        missing = sorted({n.lower() for n in c.all_names} - {n.lower() for n in installed.names})
+        missing = lacking(c, installed)
         last = next(iter(self.inventory.issued(c.id, 1)), None)
-        # Only for a name added since the last certificate: a server may leave one out by itself, and it
-        # would then be renewed every day.
-        if missing and c.service not in GUI_SERVICES and (last is None or last.at < c.set_at):
+        # Only for a name added since the last certificate made here: a server may leave one out by itself, and it
+        # would then be renewed every day. One made elsewhere is good as it is: it is no reason to restart services.
+        if missing and last is not None and last.at < c.set_at:
             return f"it does not have the name {missing[0]}"
         return ""
 
     def _valid(self, c: Certificate, cert: CertInfo) -> None:
         until = f"valid until {local_day(cert.not_after, self.zone)} ({cert.days_left} days)"
+        if missing := lacking(c, cert):
+            until += f", without the name {', '.join(missing)}"
         self.say("ok", c.name, f"{until[0].upper()}{until[1:]}: nothing to do")
         self.history.result(self.id, c.name, history.VALID, until)
 
@@ -441,7 +449,7 @@ class _Run:
             return None
         signed = pki.split_chain(f"{last.pem}\n{last.chain}")
         days = c.days_before or self.cfg.renewal.days_before
-        if signed.leaf.expires_within(timedelta(days=days)) or not set(map(str.lower, c.all_names)) <= set(signed.leaf.names):
+        if signed.leaf.expires_within(timedelta(days=days)) or lacking(c, signed.leaf):
             return None
         if csr is not None and not pki.same_key(pki.load_request(csr), signed.leaf):
             return None

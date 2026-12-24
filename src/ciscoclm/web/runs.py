@@ -12,6 +12,7 @@ asks for a confirmation first.
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
@@ -90,7 +91,7 @@ class RunPages(EntryPages):
         return self._render(
             "run.html", session, title="Run Details", row=described(run), mode=MODES[run.mode],
             results=[(subject, ACTIONS.get(action, action), detail) for subject, action, detail in run.results],
-            events=log_book.events(run.id), live_seconds=LIVE_SECONDS if run.running else 0)
+            events=log_book.events(run.id), live_seconds=LIVE_SECONDS if run.running else 0, now=time.time_ns() // 10**6)
 
     async def run_start(self, request: Request) -> Response:
         session, form, refused = await self._entry_form(request, "/certificates")

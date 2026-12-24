@@ -245,8 +245,7 @@ class CertificatePages(EntryPages):
                 facts += [("Installed", f"{installed.subject}", ""), ("Issued By", installed.issuer, ""),
                           ("Valid", f"{self._when(installed.not_before)} to {self._when(installed.not_after)}", ""),
                           ("Names", ", ".join(installed.names) or "none", ""), ("SHA-256", installed.sha256, "")]
-                expected = {n.lower() for n in cert.all_names}
-                if expected - {n.lower() for n in installed.names}:
+                if {n.lower() for n in cert.all_names} - installed.names_lower:
                     facts.append(("", "It lacks names set below: they come with the next renewal (“Renew Now” does it at "
                                       "once).", "warning"))
                 actions.append(Action("Use the Names Installed", value="names"))

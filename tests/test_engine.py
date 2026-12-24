@@ -12,8 +12,8 @@ import pytest
 from ciscoclm import config, history, notify
 from ciscoclm.certinfo import from_pem
 from ciscoclm.dns.lookup import Caa
-from ciscoclm.engine import Busy, Engine, seen_outside, wanted_authorities
-from ciscoclm.inventory import IN_SERVICE, INSTALLED, ISSUED, Authority, DnsAccount
+from ciscoclm.engine import Busy, Engine, lacking, seen_outside, wanted_authorities
+from ciscoclm.inventory import IN_SERVICE, INSTALLED, ISSUED, Authority, Certificate, DnsAccount
 from tests.fakenet import FakeClients, Site, authority, public, public_certificate
 
 SETTINGS = {"acme.terms_agreed": True, "web.timezone": "Europe/Paris"}
@@ -100,12 +100,34 @@ def test_days_before_of_the_certificate_wins_over_the_general_setting(site):
 
 
 def test_a_name_added_makes_it_due_once_only(site):
-    server = site.server("cucm", "cucm", public_certificate("cucm.example.net"))
-    site.certificate(server, names=("im.example.net",), restart_services=("Cisco Tomcat",))
+    server = site.server("cucm", "cucm")
+    site.certificate(server, restart_services=("Cisco Tomcat",))
+    assert results(run(site)[0]) == {"cucm tomcat": history.RENEWED}
+    cert = site.inventory.certificates()[0]
+    site.store._db.execute("UPDATE issued SET at = ?", ((datetime.now(UTC) - timedelta(hours=1)).isoformat(timespec="seconds"),))
+    site.inventory.save_certificate(replace(cert, names=("im.example.net",)), "test")
     assert results(run(site)[0]) == {"cucm tomcat": history.RENEWED}
     # The server leaves the name out of its certificate afterwards: not renewed every day for that.
     site.box("cucm").installed["tomcat"] = site.box("cucm").presented = public_certificate("cucm.example.net")
     assert results(run(site)[0]) == {"cucm tomcat": history.VALID}
+
+
+def test_the_common_name_is_one_of_its_names():
+    """The certificate CUCM gets for CallManager may have no alternative name at all."""
+    bare = replace(public_certificate("cucm.example.net"), names=(), subject="O=Example, CN=CUCM.example.net")
+    cert = Certificate("CallManager", 1, "CallManager", "cucm.example.net")
+    assert lacking(cert, bare) == []
+    assert lacking(replace(cert, names=("example.net",)), bare) == ["example.net"]
+
+
+def test_a_certificate_made_elsewhere_is_not_renewed_for_its_names(site):
+    """CallManager's may have a common name only: renewing it restarts the service, and every phone with it."""
+    server = site.server("cucm", "cucm", public_certificate("cucm.example.net"))
+    site.certificate(server, "CallManager", names=("example.net",), restart_services=("Cisco CallManager",))
+    done, events = run(site)
+    assert results(done) == {"cucm CallManager": history.VALID}
+    assert any("without the name example.net" in text for text in texts(events, "ok"))
+    assert results(run(site, history.CHECK)[0]) == {"cucm CallManager": history.VALID}
 
 
 def test_an_unreadable_server_is_a_failure_never_a_renewal(site):

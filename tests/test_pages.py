@@ -403,7 +403,11 @@ def test_the_page_of_a_run_in_progress_loads_itself_again(pages):
     lab(site)
     id = site.state.engine.history.start(history.CHECK, history.NORMAL, "", "bjones")
     page = client.get(f"/ui/runs/{id}")
-    assert re.search(r'<meta http-equiv="refresh" content="4;url=[^"]*live=1#last">', page.text)
+    again = r'<meta http-equiv="refresh" content="4;url=([^"]*live=1&amp;at=\d+#last)">'
+    first = re.search(again, page.text)[1]
+    time.sleep(0.01)
+    # Another address each time: with a “#”, a browser never loads the one it is on again.
+    assert re.search(again, client.get(html.unescape(first)).text)[1] != first
     (session,) = admin.sessions._sessions.values()
     before = session.seen = session.seen - 60
     client.get(f"/ui/runs/{id}?live=1")

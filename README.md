@@ -25,9 +25,12 @@ Its configuration is in a database, set on its pages: there is no configuration 
 write. It is installed on the foundation of cisco-apps, next to the other applications.
 
 > Status: installed on a Debian 13 host next to Cisco PDM and Cisco PRC, where the
-> service, the setup and the reading of certificates and DNS records work. No
-> certificate has been renewed on a real server yet: that part is tested against
-> fakes only (`pytest`). "Not tested" below lists what needs checking first.
+> service, the setup, the connections to real servers (Unified CM, IM and Presence,
+> Unity Connection, Expressway, Meeting Server) and the reading of their certificates
+> work. "Test Renewal" passed on Unity Connection, with Let's Encrypt's test service
+> and Infomaniak's DNS. No certificate has been installed on a real server yet: that
+> part is tested against fakes only (`pytest`). "Not tested" below lists what needs
+> checking first.
 
 ## What it does, and what it never does
 

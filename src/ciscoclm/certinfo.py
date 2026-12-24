@@ -72,6 +72,12 @@ class CertInfo:
         return None if self.expires is None else (self.expires - datetime.now(UTC)).days
 
     @property
+    def names_lower(self) -> frozenset[str]:
+        """Every name it stands for, its common name too: CUCM leaves the alternative names out of some of its
+        certificates (CallManager, TVS)."""
+        return frozenset(n.lower() for n in (self.common_name, *self.names) if n)
+
+    @property
     def common_name(self) -> str:
         return _attribute(self.subject, "CN") or self.subject
 
