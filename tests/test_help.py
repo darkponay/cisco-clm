@@ -118,13 +118,11 @@ def test_login_lands_on_about_as_cucms_home_page(web, monkeypatch):  # noqa: F81
     assert "Unity Connection" not in parts["band"] and "Stalwart" not in parts["band"]
     # CUCM shows the login before this one: there is none yet.
     assert parts["login"] == "User bjones has no earlier login to this server on record."
-    assert parts["notice"][:2] == ["Cisco CLM 9.8.7<br>Not a Cisco product.",
-                                   "Cisco CLM keeps the certificates of Cisco Unified Communications servers valid: "
-                                   "each server makes its own key and certificate request, Let's Encrypt or an internal "
-                                   "certificate authority signs it, and Cisco CLM installs the certificate, tells the "
-                                   "other servers to trust its authority, and puts it in service. No private key of a "
-                                   "server ever leaves it."]
-    assert parts["notice"][3] == (f'For information about Cisco CLM please see its <a href="{BASE}/help/" '
+    # The same two lines as on cisco-apps' login page (its preset, share/products/cisco-clm.toml).
+    assert parts["notice"][:2] == [
+        "Cisco CLM renews the certificates of Cisco Unified Communications servers and puts them in service.",
+        "Not a Cisco product. The Cisco images come from the CUCM publisher."]
+    assert parts["notice"][2] == (f'For information about Cisco CLM please see its <a href="{BASE}/help/" '
                                   'target="HelpSystem">Online Help</a>.')
     login(client, previous_login=("2026-11-20T08:00:00+00:00", "192.0.2.7"))
     # As CUCM writes it: "User axluser last logged in to this cluster on Tuesday, November 24, 2026 2:10 AM CET, ..."
