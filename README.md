@@ -28,8 +28,7 @@ shares their login: one login page for all of them, one menu to go from one to a
 > Status: installed on a Debian 13 host next to Cisco PDM and Cisco PRC, where the
 > service, the setup, the connections to real servers (Unified CM, IM and Presence,
 > Unity Connection, Expressway, Meeting Server) and the reading of their certificates
-> work. (Version 0.2, which uses the login of cisco-apps, was not installed there yet.)
-> "Test Renewal" passed on Unity Connection, with Let's Encrypt's test service
+> work. "Test Renewal" passed on Unity Connection, with Let's Encrypt's test service
 > and Infomaniak's DNS. No certificate has been installed on a real server yet: that
 > part is tested against fakes only (`pytest`). "Not tested" below lists what needs
 > checking first.
@@ -77,106 +76,86 @@ a CNAME instead); users and roles of its own (CUCM decides who is an admin, and 
 admin has every right); pages to start and stop services; Webex devices' and phones'
 certificates (CAPF, LSC).
 
-## Install on Debian 13 (behind Apache)
+## Install
 
-Install cisco-apps first (its README.md, "Install on Debian 13"): it installs
-every Debian package Cisco CLM needs (Python, git, Apache...), Apache's modules,
-the host's two sites and CUCM's images, which Cisco CLM uses and never changes.
-Cisco CLM needs cisco-apps level 7 (cisco-apps 1.1.0 or later): the shared login,
-and the library with the common parts of the pages. Do its setup too (the connection
-to CUCM, the administrators, the time zone): Cisco CLM has none of its own. Cisco
-CLM's installer installs no Debian package: its Python libraries (cryptography,
-paramiko, dnspython...) come from PyPI, in its own virtual environment, and
-cisco-apps' library from the host (`/opt/cisco-apps/src/client`).
+1. cisco-apps, installed and set up, once for all the applications of the server:
+   https://github.com/darkponay/cisco-apps, version 1.2.0 or later (its README.md, "Install
+   on Debian 13").
+2. In Cisco Apps Administration, **Software Upgrades > Install/Upgrade**: paste this link,
+   **Next**, **Install**.
 
-Then, as root (`su -` or `sudo -i` first if you log in with another account),
-clone Cisco CLM's public repository into `/opt/cisco-clm/src` and run its
-installer from there:
+   `https://github.com/darkponay/cisco-clm`
 
-```bash
-git clone https://github.com/darkponay/cisco-clm.git /opt/cisco-clm/src
-bash /opt/cisco-clm/src/deploy/install.sh --dry-run   # what it would do; nothing is changed
-bash /opt/cisco-clm/src/deploy/install.sh
-```
+Cisco CLM is then in the Navigation menu. There is nothing else to do on the server, and
+nothing is asked: the host's name, the login, the administrators, the connection to CUCM and
+the time zone are cisco-apps'.
 
-The installer takes the service's host name from cisco-apps
-(`cisco-apps-update --host`), else asks for it (or `--host svc.example.net`),
-then:
+The same on the server's command line, as root: `cisco-apps-install https://github.com/darkponay/cisco-clm`
 
-1. checks that cisco-apps (level 7) is there (`cisco-apps-update --require 7`),
-   and stops before any change if it is not, or older: install or upgrade
-   cisco-apps first;
+By hand, for development, as root, from a copy of the repository: `bash deploy/install.sh`
+(`--dry-run`: what it would do; nothing is changed).
+
+What the installer (`deploy/install.sh`) does, in this order:
+
+1. stops before any change if cisco-apps is missing or older than level 7
+   (`cisco-apps-update --require 7`);
 2. creates the system user `cisco-clm`;
-3. installs cisco-apps' library, then the clone it runs from, `/opt/cisco-clm/src`
-   (owned by root), in `/opt/cisco-clm/venv`, and links `/usr/local/bin/cisco-clm` (run from a copy
-   elsewhere, it first copies that copy to `/opt/cisco-clm/src`);
-4. creates `/var/lib/cisco-clm` (mode 700, owned by `cisco-clm`), the database's
-   folder;
-5. writes `/etc/cisco-clm/config.toml`, the bootstrap file (see "Configuration
-   and secrets"), for that host name. One that is already there is never
-   overwritten;
-6. installs the systemd unit `cisco-clm.service`, enables it and (re)starts it;
-7. Apache: adds `www-data` to the `cisco-clm` group and Cisco CLM's two snippets
-   (`/etc/apache2/<site>.d/cisco-clm.conf` and
-   `/etc/apache2/<site>-ssl.d/cisco-clm-ssl.conf`, where `<site>` is the site
-   cisco-apps made, `cisco-apps-update --site`), and restarts Apache only when they
-   or the group changed, after `apache2ctl configtest` (if Apache refuses them,
-   they are taken back, the replaced ones from their `.bak`, and Apache is not
-   restarted); then writes the product file
-   `/etc/cisco-apps.d/cisco-clm.toml` (`shared_login = true`) and runs
-   `cisco-apps-update`, which opens the login to Cisco CLM and lists it in the
+3. copies the code to `/opt/cisco-clm/src` (owned by root), installs cisco-apps' library
+   (`/opt/cisco-apps/src/client`) and Cisco CLM in `/opt/cisco-clm/venv` (their Python
+   libraries come from PyPI), and links `/usr/local/bin/cisco-clm`;
+4. creates `/var/lib/cisco-clm` (mode 700, owned by `cisco-clm`), the database's folder;
+5. writes `/etc/cisco-clm/config.toml`, the bootstrap file (see "Configuration and
+   secrets"), for cisco-apps' host name (`cisco-apps-update --host`). One already there is
+   never overwritten, and its host name stays;
+6. installs the systemd unit `cisco-clm.service`, enables it and (re)starts it. The one it
+   replaces is kept as `cisco-clm.service.old`: local changes go in a drop-in
+   (`systemctl edit cisco-clm`);
+7. adds `www-data` to the `cisco-clm` group and Cisco CLM's two Apache snippets,
+   `/etc/apache2/<site>.d/cisco-clm.conf` and `/etc/apache2/<site>-ssl.d/cisco-clm-ssl.conf`
+   (`<site>`: cisco-apps' site, `cisco-apps-update --site`), and restarts Apache only when
+   they or the group changed, after `apache2ctl configtest`. If Apache refuses them, they
+   are taken back;
+8. writes the product file, `/etc/cisco-apps.d/cisco-clm.toml` (`shared_login = true`), and
+   runs `cisco-apps-update`, which opens the login to Cisco CLM and lists it in the
    "Navigation" menu;
-8. checks that the login answers (`cisco-clm check`).
+9. checks that the login answers (`cisco-clm check`).
 
-A file already there that differs from Cisco CLM's is shown, and replaced (kept
-as `.bak`) unless you say no: the login needs them. The other applications' and
-cisco-apps' files are never changed. No secret file at any point: the passwords and
-every other setting are set on the config page.
+A snippet or a product file that differs from Cisco CLM's is replaced, and kept as `.bak`:
+the login needs this version's. The Debian packages, Apache's modules, the host's two sites,
+their certificate and CUCM's images are cisco-apps': Cisco CLM's installer never changes
+them, nor the other applications' files. No secret file at any point: Cisco CLM's own
+settings are set on its pages.
 
 ### First setup
 
-Open `https://svc.example.net/`, choose "Cisco Certificate Lifecycle Manager" in
-Navigation and log in with a CUCM administrator's account (while cisco-apps is not
-set up, that page opens its setup). Then accept Let's Encrypt's agreement (**System >
-Let's Encrypt Settings**), add your DNS account, your servers and their certificates,
-"Check All", then "Test Renewal" on each. The help (**Help > Contents**, "To begin")
-takes you through it.
+Open `https://svc.example.net/` and choose "Cisco Certificate Lifecycle Manager" in
+Navigation. Then accept Let's Encrypt's agreement (**System > Let's Encrypt Settings**), add
+your DNS account, your servers and their certificates, "Check All", then "Test Renewal" on
+each. The help (**Help > Contents**, "To begin") takes you through it.
 
-### Upgrade an existing install
+### Upgrade
 
-As root: upgrade cisco-apps first when the level Cisco CLM needs changes (its
-README.md, "Upgrade"; the installer says so and stops otherwise), then pull the
-new version and run the installer again:
+The same as the install, with the same link: **Software Upgrades > Install/Upgrade** (or,
+on the server's command line,
+`cisco-apps-install https://github.com/darkponay/cisco-clm`). The page shows the version
+installed and the one it found. When Cisco CLM needs a newer cisco-apps, it says so:
+upgrade cisco-apps first, in the same way (https://github.com/darkponay/cisco-apps). A
+cisco-apps older than 1.2.0 has neither this page nor this command: upgrade it by hand,
+once, as its README.md says ("Upgrade").
 
-```bash
-git -C /opt/cisco-clm/src pull --ff-only
-bash /opt/cisco-clm/src/deploy/install.sh --dry-run   # nothing is changed
-bash /opt/cisco-clm/src/deploy/install.sh
-```
+The settings and the data stay; cisco-clm restarts. `/etc/cisco-clm/config.toml` is left as
+it is: a setting still in it that is no longer read there is ignored, and `cisco-clm check`
+and `cisco-clm settings` name it.
 
-An earlier install whose `/opt/cisco-clm/src` is a copy, not a clone: move it
-aside (`mv /opt/cisco-clm/src /opt/cisco-clm/src.copy`), clone as in "Install on
-Debian 13", run the installer, then delete the old copy.
-
-What the installer does with what it finds:
-- `/etc/cisco-clm/config.toml` is left as it is (a setting of the config page
-  still in it is ignored: `cisco-clm check` and `cisco-clm settings` name it);
-- the systemd unit is replaced by Cisco CLM's; the one it replaces is kept as
-  `/etc/systemd/system/cisco-clm.service.old`. Local changes go in a drop-in:
-  `systemctl edit cisco-clm`;
-- only Cisco CLM's two snippets and its product file are shown and replaced
-  (`.bak`), unless you say no;
-- cisco-clm is restarted; Apache only if a snippet or the group changed;
-- `cisco-apps-update` runs; the command's link is refreshed.
-
-From version 0.1, which had a login page and CUCM settings of its own: set up
-cisco-apps first (its wizard). The database is upgraded when the new version starts: the
-servers, certificates, authorities, DNS accounts, runs and renewal settings stay; the
-CUCM settings, the CUCM account's password, the administrators and the time zone are
-deleted, as cisco-apps has its own. That cannot be undone: to be able to go back, copy
-`/var/lib/cisco-clm` first (`systemctl stop cisco-clm`, then `cp -a`). In CUCM, the
-account `cisco-clm-api` and the `Cisco CLM API` access control group are no longer used,
-unless cisco-apps uses that account.
+From version 0.1 (it had a login page and CUCM settings of its own), the database is
+upgraded when the new version starts: the servers, certificates, authorities, DNS
+accounts, runs and renewal settings stay; the CUCM settings, the CUCM account's password,
+the administrators and the time zone are deleted, as cisco-apps has its own. That cannot
+be undone: to be able to go back, copy `/var/lib/cisco-clm` first
+(`systemctl stop cisco-clm`, `cp -a`, then `systemctl start cisco-clm`: the installation
+keeps a copy of the installed version only when it runs). In CUCM, the account
+`cisco-clm-api` and the `Cisco CLM API` access control group are no longer used, unless
+cisco-apps uses that account.
 
 ### Uninstall
 
@@ -199,7 +178,8 @@ rm -f /etc/systemd/system/cisco-clm.service /etc/systemd/system/cisco-clm.servic
 rm -rf /etc/systemd/system/cisco-clm.service.d   # a drop-in (systemctl edit cisco-clm), if any
 systemctl daemon-reload
 rm -f /usr/local/bin/cisco-clm
-rm -rf /opt/cisco-clm /etc/cisco-clm /var/lib/cisco-clm   # the clone /opt/cisco-clm/src with it
+rm -rf /opt/cisco-clm /etc/cisco-clm /var/lib/cisco-clm
+rm -rf /var/backups/cisco-apps/cisco-clm         # cisco-apps-install's copy of the previous version and its database
 userdel cisco-clm                                # and its group, cisco-clm (www-data left it above)
 ```
 

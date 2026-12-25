@@ -196,7 +196,7 @@ def test_the_host_is_the_bootstrap_files_once_installed_in_lower_case(tmp_path):
 
 @needs_bash
 def test_a_new_install_takes_host_or_cisco_apps_host_in_lower_case(tmp_path):
-    result = find(tmp_path)  # no bootstrap file, no --host: cisco-apps' host (no terminal: the default)
+    result = find(tmp_path)  # no bootstrap file, no --host: cisco-apps' host
     assert result.returncode == 0, result.stderr
     assert "HOST=svc.example.net SITE=svc." in result.stdout and "WARNING" not in result.stderr
     assert "https://svc.example.net/clm/ (the config page; http://svc.example.net/clm/ redirects there)" in said(
@@ -229,9 +229,28 @@ def test_a_dry_run_without_cisco_apps_takes_the_hosts_first_label_as_the_sites_n
     assert "cisco-apps' sites taken as pdm and pdm-ssl (the host's first label) for this dry run" in said(result)
 
 
+@needs_bash
+def test_the_host_name_is_never_asked_and_the_installer_stops_without_one(tmp_path):
+    """--host, else cisco-apps' host: neither gives one, a clear stop before any change (a dry run too)."""
+    stop = "error: no host name: cisco-apps-update --host gives none; give one with --host, e.g. --host svc.example.net"
+    result = installer(tmp_path, 'cisco_apps; find_host; echo "HOST=$HOST"', cisco_apps=False, DRY_RUN="1")
+    assert result.returncode == 1 and "HOST=" not in result.stdout and result.stderr.strip().endswith(stop)
+    for dry_run in ("0", "1"):
+        result = find(tmp_path, dry_run=dry_run, FAKE_HOST="")
+        assert result.returncode == 1 and "HOST=" not in result.stdout, dry_run
+        assert result.stderr.strip().endswith(stop), dry_run
+    result = find(tmp_path, "Svc.Example.Net", FAKE_HOST="")
+    assert result.returncode == 0 and "HOST=svc.example.net " in result.stdout, result.stderr
+    # Nor is it at a terminal: the only question the script reads an answer to is ask()'s, yes or no.
+    code = [line.strip() for line in script_lines() if not line.lstrip().startswith("#")]
+    assert [line for line in code if line.startswith("read ")] == [
+        'read -r -p "$question [$hint] " answer || answer=""']
+    assert not any("hostname" in line for line in code)
+
+
 def test_the_bootstrap_file_has_no_host_logic_left():
     body = body_of("bootstrap_file")
-    assert "ask_host" not in body and "admin_base_url" not in body and "found" not in body
+    assert "admin_base_url" not in body and "found" not in body
     assert '"$HOST"' in body  # find_host()'s, checked before
 
 
@@ -279,9 +298,9 @@ def test_the_installer_installs_no_debian_package():
 
 
 @needs_bash
-def test_python_env_removes_the_clones_build_folder_before_pip_installs_it(tmp_path):
-    """pip builds in /opt/cisco-clm/src, the git clone that stays: setuptools reuses its build/ and never
-    removes from it, so a file deleted upstream would stay in the wheel after a git pull."""
+def test_python_env_removes_an_earlier_build_folder_before_pip_installs_it(tmp_path):
+    """pip builds in /opt/cisco-clm/src: run from there again (a clone, updated), setuptools reuses its build/ and
+    never removes from it, so a file deleted upstream would stay in the wheel."""
     body = body_of("python_env")
     assert body.index('run rm -rf "$SRC/build" "$CISCO_APPS_CLIENT/build"\n') < body.index('run "$VENV/bin/pip" install ')
     result = installer(tmp_path, "python_env", DRY_RUN="1")
@@ -303,33 +322,32 @@ def test_the_library_is_never_asked_of_a_package_index():
 
 
 @needs_bash
-def test_a_clone_run_from_its_own_folder_is_not_copied_again(tmp_path):
-    """The documented install: the clone in /opt/cisco-clm/src runs its own deploy/install.sh."""
+def test_run_from_its_own_folder_the_installer_uses_the_code_where_it_is(tmp_path):
+    """/opt/cisco-clm/src/deploy/install.sh run again by hand: the code is never copied onto itself (a clone would
+    lose its .git), however its path is written."""
     (tmp_path / "opt/cisco-clm/src/.git").mkdir(parents=True)
-    result = installer(tmp_path, "copy_code; echo DONE", DRY_RUN="0", FROM="copy", CHECKOUT="opt/cisco-clm/src")
-    assert result.returncode == 0, result.stderr
-    assert ("running from opt/cisco-clm/src: the code is already there (an upgrade pulls it first: "
-            "git -C opt/cisco-clm/src pull --ff-only)") in said(result)
-    assert "DONE" in result.stdout and "WARNING" not in result.stderr
+    for checkout in ("opt/cisco-clm/src", "opt/cisco-clm/./src"):
+        result = installer(tmp_path, "copy_code; echo DONE", DRY_RUN="0", FROM="copy", CHECKOUT=checkout)
+        assert result.returncode == 0, result.stderr
+        assert "running from opt/cisco-clm/src: the code is already there" in said(result)
+        assert "DONE" in result.stdout and "WARNING" not in result.stderr
+    assert (tmp_path / "opt/cisco-clm/src/.git").is_dir() and not (tmp_path / "opt/cisco-clm/src.new").exists()
 
 
-def test_the_readme_installs_and_upgrades_from_the_public_repository():
+def test_the_readme_installs_and_upgrades_from_cisco_apps_administration():
+    """The repository's link, pasted in Software Upgrades > Install/Upgrade: cisco-apps fetches the code and installs
+    it, and gives the host's name, the login, the administrators, CUCM's settings and the time zone."""
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    url = "https://github.com/darkponay/cisco-clm.git"
-    assert any(line.strip() == f'REPO_URL="{url}"' for line in script_lines())  # the installer's default
-    install = readme[readme.index("## Install on Debian 13"):readme.index("### First setup")]
-    assert "level 7 (cisco-apps 1.1.0 or later)" in install
-    assert re.findall(r"^(?:git|bash) .*$", install, re.M) == [
-        f"git clone {url} /opt/cisco-clm/src",
-        "bash /opt/cisco-clm/src/deploy/install.sh --dry-run   # what it would do; nothing is changed",
-        "bash /opt/cisco-clm/src/deploy/install.sh"]
-    upgrade = readme[readme.index("### Upgrade an existing install"):readme.index("### Uninstall")]
-    assert re.findall(r"^(?:git|bash) .*$", upgrade, re.M) == [
-        "git -C /opt/cisco-clm/src pull --ff-only",
-        "bash /opt/cisco-clm/src/deploy/install.sh --dry-run   # nothing is changed",
-        "bash /opt/cisco-clm/src/deploy/install.sh"]
-    # No copy by hand from a PC any more, and Cisco CLM installs no package (git is cisco-apps').
-    for absent in (" archive ", "ssh ", "apt-get", "/home/"):
+    link = "https://github.com/darkponay/cisco-clm"
+    assert f'REPO_URL="{link}.git"' in script_lines()  # the installer's default, run alone
+    install = readme[readme.index("\n## Install\n"):readme.index("\n### First setup\n")]
+    assert "https://github.com/darkponay/cisco-apps, version 1.2.0 or later" in install
+    assert f"\n   `{link}`\n" in install and "`bash deploy/install.sh`" in install
+    upgrade = readme[readme.index("\n### Upgrade\n"):readme.index("\n### Uninstall\n")]
+    for part in (install, upgrade):
+        assert "**Software Upgrades > Install/Upgrade**" in part and f"`cisco-apps-install {link}`" in part
+    # Nothing to copy, to fetch or to install by hand.
+    for absent in ("git clone", "git -C", " archive ", "ssh ", "apt-get", "/home/", "setup code"):
         assert absent not in readme, absent
 
 
