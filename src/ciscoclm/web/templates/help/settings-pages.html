@@ -1,0 +1,30 @@
+<h2>How the Settings Pages Work</h2>
+<p>The settings pages of the System menu (<a href="{{ help_url }}/renewal-schedule">Renewal Schedule</a>,
+<a href="{{ help_url }}/lets-encrypt-settings">Let's Encrypt Settings</a>,
+<a href="{{ help_url }}/email-notifications">Email Notifications</a>) work the same way:</p>
+<ul>
+  <li>Under each field, "Value:" says where the value in use comes from: <b>database</b> (set on these pages)
+    or <b>default</b> (Cisco CLM's own).</li>
+  <li>Save writes only the fields you changed, after checking them as Cisco CLM checks its configuration when
+    it starts. A value that cannot work is not saved, and the page says why. If another administrator saved
+    the page meanwhile, nothing is saved and the page shows their values.</li>
+  <li>What you save applies to the next run, without a restart.</li>
+  <li>Revert to the Default Value, next to a field, removes its database value at the next Save: the field
+    then has its default.</li>
+</ul>
+
+<h3>Settings that are not here</h3>
+<ul>
+  <li>The connection to CUCM, the administrators and the time zone are the same for every application of this server. They
+    are set once, on <b>Cisco Apps Administration</b>: choose it in Navigation, then Go (see its
+    <a href="{{ apps_help }}/cucm-settings">CUCM Settings</a> and
+    <a href="{{ apps_help }}/administrators">Administrators</a>).</li>
+  <li>The accounts that install certificates are each server's own: see <a href="{{ help_url }}/servers">Server</a>.</li>
+  <li>Only the technical settings (the database's path, where Cisco CLM listens, this site's own address) are
+    in <code>/etc/cisco-clm/config.toml</code>.</li>
+</ul>
+
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="{{ help_url }}/login">Login and Sessions</a></li>
+</ul>

@@ -51,7 +51,7 @@ from ciscoclm.web.findlist import SEARCH_OPS, matches, text_key
 from ciscoclm.web.status import ADD, DELETE, UPDATE, succeeded
 
 if TYPE_CHECKING:
-    from ciscoclm.web.sessions import Session
+    from ciscoapps_client import Session
 
 log = logging.getLogger(__name__)
 

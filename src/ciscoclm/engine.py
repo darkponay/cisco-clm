@@ -258,7 +258,7 @@ class Engine:
         cfg = self.current()
         if self.busy or not cfg.renewal.enabled:
             return False
-        zone = ZoneInfo(cfg.web.timezone) if cfg.web.timezone else None
+        zone = ZoneInfo(cfg.timezone) if cfg.timezone else None
         hour, minute = map(int, cfg.renewal.time.split(":"))
         time = now.astimezone(zone).replace(hour=hour, minute=minute, second=0, microsecond=0)
         if not time <= now < time + SCHEDULE_WINDOW:
@@ -276,7 +276,7 @@ class _Run:
         self.engine, self.id, self.cfg, self.kind, self.mode = engine, id, cfg, kind, mode
         self.inventory, self.history = engine.inventory, engine.history
         self.clients = engine.clients(engine.inventory)
-        self.zone = ZoneInfo(cfg.web.timezone) if cfg.web.timezone else None
+        self.zone = ZoneInfo(cfg.timezone) if cfg.timezone else None
         self.servers: Mapping[int, Server] = {s.id: s for s in self.inventory.servers()}
         self.authorities: Mapping[int, Authority] = {a.id: a for a in self.inventory.authorities()}
         everything = self.inventory.certificates()

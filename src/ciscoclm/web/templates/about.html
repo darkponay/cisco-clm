@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {#- “About”, the page after login: CUCM 15's home page (showHome.do), its parts and sizes measured on
     it. Its title bar, empty; its band (#2f6681, 150px, the masthead picture on the right, then two
-    stripes): the product, its version, its installation, its last successful reads; under the band
+    stripes): the product, its version, its installation, its certificates; under the band
     the admin's previous login; then the notice and the links, in plain text. Cisco CLM's own facts
-    in CUCM's places. The Status box only for a message (e.g. CUCM refusing Cisco CLM's password). -#}
+    in CUCM's places. The Status box only for a message. -#}
 {% block titlebar %}<div class="titlebar"></div>{% endblock %}
 {% block status %}{% if flash %}{% include "_status.html" %}{% endif %}{% endblock %}
 {% block content %}
@@ -12,10 +12,6 @@
     <div class="home-product">Cisco Certificate Lifecycle Manager</div>
     <div class="home-fact">System version: {{ version }}</div>
     <div class="home-fact">Installation: {{ system }}, Python {{ python }}, server {{ host }}</div>
-    <div class="home-fact">
-      {%- if cucm_age is none and cucm_failing %}Last Successful CUCM Read: none yet (the reads fail: see “cisco-clm check” and the log)
-      {%- elif cucm_age is none %}Last Successful CUCM Read: none yet (the service is starting)
-      {%- else %}Last Successful CUCM Read: {{ cucm_age }}{% endif %}</div>
     <div class="home-fact">Certificates: {{ certificates }}</div>
   </div>
   <div class="home-gap"></div>
@@ -24,8 +20,8 @@
   <div class="band-stripe-b"></div>
 </div>
 <div class="home-login">
-  {%- if previous_login %}User {{ session.userid }} last logged in to Cisco CLM on {{ previous_login[0]|long_when }}, from {{ previous_login[1] }} using HTTPS
-  {%- else %}User {{ session.userid }} has no earlier login to Cisco CLM on record.{% endif %}</div>
+  {%- if previous_login %}User {{ session.userid }} last logged in to this server on {{ previous_login[0]|long_when }}, from {{ previous_login[1] }} using HTTPS
+  {%- else %}User {{ session.userid }} has no earlier login to this server on record.{% endif %}</div>
 <div class="home-notice">
   <p>Cisco CLM {{ version }}<br>Not a Cisco product.</p>
   <p>Cisco CLM keeps the certificates of Cisco Unified Communications servers valid: each server makes its own key and certificate request, Let's Encrypt or an internal certificate authority signs it, and Cisco CLM installs the certificate, tells the other servers to trust its authority, and puts it in service. No private key of a server ever leaves it.</p>

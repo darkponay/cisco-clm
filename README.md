@@ -11,7 +11,7 @@ set on its config page, which looks and works like CUCM's own administration
 pages, as Cisco PDM's, Cisco UMB's and Cisco PRC's.
 
 ```
-admin's browser ── HTTPS ── Apache ── Cisco CLM ── AXL, UDS ── CUCM publisher (who is an admin)
+admin's browser ── HTTPS ── Apache ── Cisco CLM ── cisco-apps (login, time zone) ── CUCM publisher
                                           │
               ┌───────────────────────────┼───────────────────────────┐
               ▼                           ▼                           ▼
@@ -22,12 +22,14 @@ admin's browser ── HTTPS ── Apache ── Cisco CLM ── AXL, UDS ─�
 ```
 
 Its configuration is in a database, set on its pages: there is no configuration file to
-write. It is installed on the foundation of cisco-apps, next to the other applications.
+write. It is installed on the foundation of cisco-apps, next to the other applications, and
+shares their login: one login page for all of them, one menu to go from one to another.
 
 > Status: installed on a Debian 13 host next to Cisco PDM and Cisco PRC, where the
 > service, the setup, the connections to real servers (Unified CM, IM and Presence,
 > Unity Connection, Expressway, Meeting Server) and the reading of their certificates
-> work. "Test Renewal" passed on Unity Connection, with Let's Encrypt's test service
+> work. (Version 0.2, which uses the login of cisco-apps, was not installed there yet.)
+> "Test Renewal" passed on Unity Connection, with Let's Encrypt's test service
 > and Infomaniak's DNS. No certificate has been installed on a real server yet: that
 > part is tested against fakes only (`pytest`). "Not tested" below lists what needs
 > checking first.
@@ -80,14 +82,12 @@ certificates (CAPF, LSC).
 Install cisco-apps first (its README.md, "Install on Debian 13"): it installs
 every Debian package Cisco CLM needs (Python, git, Apache...), Apache's modules,
 the host's two sites and CUCM's images, which Cisco CLM uses and never changes.
-Cisco CLM needs cisco-apps level 4 (cisco-apps 0.4.0 or later): level 3 has the
-packages `git` (to clone and pull this repository), `ca-certificates` (HTTPS to
-GitHub, PyPI, Let's Encrypt and the DNS providers), `curl` (the checks below) and
-`sudo` (the commands `sudo -u cisco-clm cisco-clm ...`), level 4 adds Cisco CLM's
-entry on the host's root page. Cisco CLM's installer installs no Debian package:
-its Python libraries (cryptography, paramiko, dnspython...) come from PyPI, in its
-own virtual environment. Create Cisco CLM's CUCM account too (see "CUCM setup" below):
-the setup wizard tests it.
+Cisco CLM needs cisco-apps level 7 (cisco-apps 1.1.0 or later): the shared login,
+and the library with the common parts of the pages. Do its setup too (the connection
+to CUCM, the administrators, the time zone): Cisco CLM has none of its own. Cisco
+CLM's installer installs no Debian package: its Python libraries (cryptography,
+paramiko, dnspython...) come from PyPI, in its own virtual environment, and
+cisco-apps' library from the host (`/opt/cisco-apps/src/client`).
 
 Then, as root (`su -` or `sudo -i` first if you log in with another account),
 clone Cisco CLM's public repository into `/opt/cisco-clm/src` and run its
@@ -103,12 +103,12 @@ The installer takes the service's host name from cisco-apps
 (`cisco-apps-update --host`), else asks for it (or `--host svc.example.net`),
 then:
 
-1. checks that cisco-apps (level 4) is there (`cisco-apps-update --require 4`),
+1. checks that cisco-apps (level 7) is there (`cisco-apps-update --require 7`),
    and stops before any change if it is not, or older: install or upgrade
    cisco-apps first;
 2. creates the system user `cisco-clm`;
-3. installs the clone it runs from, `/opt/cisco-clm/src` (owned by root), in
-   `/opt/cisco-clm/venv`, and links `/usr/local/bin/cisco-clm` (run from a copy
+3. installs cisco-apps' library, then the clone it runs from, `/opt/cisco-clm/src`
+   (owned by root), in `/opt/cisco-clm/venv`, and links `/usr/local/bin/cisco-clm` (run from a copy
    elsewhere, it first copies that copy to `/opt/cisco-clm/src`);
 4. creates `/var/lib/cisco-clm` (mode 700, owned by `cisco-clm`), the database's
    folder;
@@ -123,44 +123,24 @@ then:
    or the group changed, after `apache2ctl configtest` (if Apache refuses them,
    they are taken back, the replaced ones from their `.bak`, and Apache is not
    restarted); then writes the product file
-   `/etc/cisco-apps.d/cisco-clm.toml` and runs `cisco-apps-update`, which lists
-   Cisco CLM on the host's root page;
-8. prints a one-time setup code and the address of the setup wizard.
+   `/etc/cisco-apps.d/cisco-clm.toml` (`shared_login = true`) and runs
+   `cisco-apps-update`, which opens the login to Cisco CLM and lists it in the
+   "Navigation" menu;
+8. checks that the login answers (`cisco-clm check`).
 
 A file already there that differs from Cisco CLM's is shown, and replaced (kept
-as `.bak`) only if you say so; without a terminal, it is kept as it is. Cisco
-PDM's, Cisco UMB's and cisco-apps' files are never changed. No secret file at any
-point: the passwords and every other setting are set on the config page.
+as `.bak`) unless you say no: the login needs them. The other applications' and
+cisco-apps' files are never changed. No secret file at any point: the passwords and
+every other setting are set on the config page.
 
-### First setup: the setup wizard
+### First setup
 
-Until CUCM is set up (its address, Cisco CLM's account and its password), the
-service runs in setup mode: no CUCM read, `/health` says `"ready": false` and
-`"setup_mode": true`, and every page of the config page leads to its setup wizard,
-`https://svc.example.net/clm/setup`. Open it at exactly that address
-(the one the installer prints); opened by IP address or by another name, its
-forms are refused. Type the setup code there ("Code"), then:
-
-1. "CUCM": the publisher, Cisco CLM's AXL account and its password, the AXL
-   version and the CA certificate of CUCM's Tomcat (pasted as PEM, or "Use the
-   Certificate Presented by CUCM" once its SHA-256 fingerprint is compared with
-   CUCM's OS Administration page), tested live: a value that cannot work is not kept;
-2. "Administrators": CUCM access control groups and accounts, read live, with the
-   accounts that will be able to log in (refused if nobody);
-3. "Finish" saves everything at once (nothing is saved before), uses up the code
-   and restarts the service in normal mode: CUCM's admins then log in as usual.
-
-Then, logged in: accept Let's Encrypt's agreement (**System > Let's Encrypt
-Settings**), add your DNS account, your servers and their certificates, "Check All",
-then "Test Renewal" on each. The help (**Help > Contents**, "To begin") takes you
-through it.
-
-A setup code works for an hour (`--minutes`), until the setup is done; only the
-last one printed works. Wrong codes are limited per client address (they never end
-the code). A new one: `sudo -u cisco-clm cisco-clm setup-code`. A code also opens
-the wizard on a service that is set up, starting from the current settings: the
-way back in when nobody can log in any more. The code is printed once, kept only
-as a digest and never logged.
+Open `https://svc.example.net/`, choose "Cisco Certificate Lifecycle Manager" in
+Navigation and log in with a CUCM administrator's account (while cisco-apps is not
+set up, that page opens its setup). Then accept Let's Encrypt's agreement (**System >
+Let's Encrypt Settings**), add your DNS account, your servers and their certificates,
+"Check All", then "Test Renewal" on each. The help (**Help > Contents**, "To begin")
+takes you through it.
 
 ### Upgrade an existing install
 
@@ -184,16 +164,24 @@ What the installer does with what it finds:
 - the systemd unit is replaced by Cisco CLM's; the one it replaces is kept as
   `/etc/systemd/system/cisco-clm.service.old`. Local changes go in a drop-in:
   `systemctl edit cisco-clm`;
-- only Cisco CLM's two snippets and its product file are shown and replaced on yes
-  (`.bak`);
+- only Cisco CLM's two snippets and its product file are shown and replaced
+  (`.bak`), unless you say no;
 - cisco-clm is restarted; Apache only if a snippet or the group changed;
-- the root page is rebuilt by `cisco-apps-update`; the command's link is refreshed;
-- no setup code once CUCM is set up.
+- `cisco-apps-update` runs; the command's link is refreshed.
+
+From version 0.1, which had a login page and CUCM settings of its own: set up
+cisco-apps first (its wizard). The database is upgraded when the new version starts: the
+servers, certificates, authorities, DNS accounts, runs and renewal settings stay; the
+CUCM settings, the CUCM account's password, the administrators and the time zone are
+deleted, as cisco-apps has its own. That cannot be undone: to be able to go back, copy
+`/var/lib/cisco-clm` first (`systemctl stop cisco-clm`, then `cp -a`). In CUCM, the
+account `cisco-clm-api` and the `Cisco CLM API` access control group are no longer used,
+unless cisco-apps uses that account.
 
 ### Uninstall
 
 As root, Cisco CLM's own pieces only, in this order: the service; its snippets
-and its product file, then Apache and the host's root page without them; then its
+and its product file, then Apache and the menu without them; then its
 files and its user:
 
 ```bash
@@ -204,7 +192,7 @@ rm -f /etc/apache2/$site-ssl.d/cisco-clm-ssl.conf /etc/apache2/$site-ssl.d/cisco
 rm -f /etc/cisco-apps.d/cisco-clm.toml /etc/cisco-apps.d/cisco-clm.toml.bak
 gpasswd -d www-data cisco-clm                    # Apache no longer opens Cisco CLM's socket
 apache2ctl configtest && systemctl restart apache2
-cisco-apps-update                                # the host's root page no longer lists Cisco CLM
+cisco-apps-update                                # "Navigation" no longer lists Cisco CLM
 cp -a /var/lib/cisco-clm /root/cisco-clm.saved   # only if the database may be needed again
 chown -R root:root /root/cisco-clm.saved          # (its user's number may be given to another user)
 rm -f /etc/systemd/system/cisco-clm.service /etc/systemd/system/cisco-clm.service.old
@@ -224,15 +212,13 @@ by hand.
 Nothing shared is touched: cisco-apps' sites and their folders, the other
 applications' snippets, `/var/www/cisco-apps` and the
 Debian packages stay (cisco-apps installed them, for every application). The
-certificates installed on the servers stay, and nobody renews them any more. Cisco CLM's
-account and the `Cisco CLM API` access control group stay in CUCM (see "CUCM setup");
-delete them if nothing uses them any more.
+certificates installed on the servers stay, and nobody renews them any more.
 
 ### Service, Apache and checks
 
 ```bash
-journalctl -u cisco-clm -f        # "setup mode: CUCM is not set up yet" until the setup wizard is done
-curl --unix-socket /run/cisco-clm/http.sock http://localhost/health
+journalctl -u cisco-clm -f
+curl --unix-socket /run/cisco-clm/http.sock http://localhost/health   # ready: the login answers
 curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' -H 'Host: svc.example.net' http://127.0.0.1/clm/
                                   # 301 to https://svc.example.net/clm/
 ```
@@ -243,12 +229,9 @@ can reach it. Nothing of Cisco CLM is served on port 80, so `/clm/` on port 80 i
 other web application of this host should run as `www-data`, since `www-data`
 can open the socket.
 
-If CUCM refuses Cisco CLM's own AXL password, Cisco CLM pauses its CUCM reads
-(`/health` lists them as "paused", `"ready": false`, and the config page says
-when the next try is), then sends one request again every 35 minutes, as Cisco
-PDM does. A changed password: save the new one on "System > CUCM Settings" (it is
-tested before it is saved), then "Restart Cisco CLM to Apply". Renewals go on meanwhile: they
-use the servers' own accounts.
+While cisco-apps does not answer, the pages say so (nobody can log in), and `/health` says
+`"ready": false`. The renewals go on: they use the servers' own accounts, and the time zone
+last given.
 
 Run the command line as the `cisco-clm` user, so that the database files keep the
 right owner:
@@ -262,10 +245,8 @@ cisco-clm certificates                      # their end and state, as last read;
 (`sudo -u cisco-clm cisco-clm check` works too: the installer links
 `/usr/local/bin/cisco-clm`, and `/etc/cisco-clm/config.toml` is the default.)
 
-Certificates: if the CUCM Tomcat certificate is not signed by a public CA, paste
-its CA (or the self-signed certificate) as PEM on "System > CUCM Settings"
-(or in the setup wizard). When Cisco CLM renews the publisher's own tomcat
-certificate, it goes on recognizing it.
+When Cisco CLM renews CUCM's own tomcat certificate, it gives the new one to cisco-apps, so that
+the login and the applications that read CUCM recognize it when CUCM presents it.
 
 Network: from this host to the servers, TCP 443 (and 8443 on Unified CM) and 22; to
 the Internet, HTTPS to `acme-v02.api.letsencrypt.org`, its test service
@@ -276,52 +257,17 @@ refuses to renew otherwise, as it would not see the records Let's Encrypt reads.
 
 ### Config page (HTTPS)
 
-The config page's address, `web.admin_base_url`
-(`https://svc.example.net/clm/`), opens Cisco CLM's login page, or its
-About page once logged in. The host's own root page
-(`https://svc.example.net/`) is cisco-apps': it lists Cisco CLM with the other
-applications.
-
-Who is an admin is CUCM's decision. Cisco CLM reads from CUCM, every
-`web.admin_refresh_seconds` (60, at most 300) and with its own AXL account, the
-members of the access control groups in `web.admin_groups` ("Standard CCM Super
-Users" by default), application users and active end users, plus the accounts
-listed in `web.admin_users` (all three on "System > Configuration Site Access").
-If the list cannot be read for 15 minutes, nobody is let in. Every admin manages
-every server and certificate.
-
-Admins log in with their full CUCM user ID and the password they use on Cisco
-Unified CM Administration: an application user by one AXL request made with that
-account, an end user by User Data Services. Cisco CLM never checks a password
-itself and never stores or logs one. A wrong password, an account that is not an
-admin and a missing role get the same answer, never sooner than 1.5 seconds.
-Failed logins are counted per account and per client address: after 3 failures
-for an account (10 for one address; 2 for Cisco CLM's own CUCM account), Cisco CLM
-stops trying it until 30 minutes have passed without a failure. Sessions end
-after 30 minutes idle, 8 hours at most, or when the service restarts.
+The config page's address, `web.admin_base_url` (`https://svc.example.net/clm/`), opens
+Cisco CLM's About page, through the host's login page (`https://svc.example.net/`,
+cisco-apps') when nobody is logged in. That login is the one of every application of
+the host: "Navigation" goes from one to another, and Logout ends it everywhere. Who may log
+in, how CUCM checks the passwords and how long a session lasts: cisco-apps' README.md.
+Cisco CLM asks cisco-apps at each page, on a socket only its system user can reach, and never
+sees a password. Every admin manages every server and certificate.
 
 The pages look and work like CUCM's own administration pages, in English only.
-Cisco CLM shares the origin `https://svc.example.net` with the other applications, with its own cookies (`__Host-cisco-clm`), HTTPS marker and path.
-
-## CUCM setup
-
-### API user (AXL)
-
-Cisco CLM reads with this account who may use its config page (AXL SQL). It never
-writes, and it is not the account that installs certificates.
-
-1. **User Management > User Settings > Access Control Group > Add New**: name
-   `Cisco CLM API`, then **Assign Role to Group**:
-   `Standard AXL API Users`, `Standard AXL Read Only API Access`,
-   `Standard CCM Admin Users`.
-2. **User Management > Application User > Add New**: user ID `cisco-clm-api`,
-   a strong password, member of `Cisco CLM API`. (The setup wizard takes any
-   application user with these roles, as Cisco PDM does.)
-3. **Cisco Unified Serviceability > Tools > Service Activation**: **Cisco AXL
-   Web Service** active on the publisher.
-
-If `cisco-clm check` reports that the SQL query is refused, replace
-`Standard AXL Read Only API Access` with `Standard AXL API Access`.
+Cisco CLM shares the origin `https://svc.example.net` with the other applications: a form's token is worth nothing in another
+one, and each has its own HTTPS marker and path.
 
 ## The servers' accounts
 
@@ -345,27 +291,26 @@ Cisco CLM is configured on its config page, with no secret file to fill. Two pla
   listens (then `systemctl restart cisco-clm`): `database.path`, where the service
   listens (`web.listen_socket`, or `web.listen_host`, `web.listen_port` (8088) and
   `web.trusted_proxies`), and `web.admin_base_url`, the config page's own address
-  (every form's origin is checked against it, the setup wizard's first).
+  (every form's origin is checked against it).
 - **The config page**, for everything else, kept in the database:
 
   | Page | Settings |
   |---|---|
-  | "System > CUCM Settings" | `cucm.publisher`, `cucm.api_user` and its password, `cucm.axl_version`, the CA certificate (pasted as PEM: `cucm.ca_pem`) |
   | "System > Renewal Schedule" | `renewal.enabled`, `renewal.time`, `renewal.days_before` |
   | "System > Let's Encrypt Settings" | `acme.directory`, `acme.terms_agreed`, `acme.contact`, `acme.dns_servers`, `acme.propagation_seconds`, `acme.preferred_chain` |
   | "System > Email Notifications" | `notify.when`, `notify.recipients`, `notify.sender`, `notify.smtp_host`, `notify.smtp_port`, `notify.security`, `notify.username` and its password |
-  | "System > Configuration Site Access" | `web.admin_groups`, `web.admin_users`, `web.timezone`, `web.admin_refresh_seconds` |
 
-  Each page shows where each value comes from ("database" or "default"), checks
-  the values, and tests live what needs it before saving. CUCM Settings and
-  Configuration Site Access apply when Cisco CLM restarts ("Restart Cisco CLM to
-  Apply": systemd starts it again, exit status 75), which logs everyone out; the
-  others apply to the next run. The servers, certificates, authorities and DNS
-  accounts are tables of the same database, with pages of their own.
+  Each page shows where each value comes from ("database" or "default") and checks
+  the values before saving. A change applies to the next run, without a restart. The
+  servers, certificates, authorities and DNS accounts are tables of the same database,
+  with pages of their own.
 
-`cisco-clm settings` lists every setting with its value and where it comes from,
-and whether the service would start in setup mode; for a password, only where it
-comes from.
+The connection to CUCM, the administrators and the time zone are cisco-apps', set once for
+every application (Navigation > Cisco Apps Administration). Cisco CLM keeps the last ones it
+was given (no password among them), to start without cisco-apps.
+
+`cisco-clm settings` lists every setting with its value and where it comes from; for a
+password, only where it comes from.
 
 Passwords, the DNS accounts' keys, Let's Encrypt's account key and the internal
 authorities' private keys are kept in the database as they are, not encrypted: Cisco
@@ -379,17 +324,10 @@ back to a default silently.
 ## Commands
 
 ```bash
-cisco-clm setup-code                    # a one-time code for the config page's setup wizard (printed once,
-                                        # valid 60 min: --minutes; the previous code stops working);
-                                        # --if-needed: only while CUCM is not set up (the installer)
 cisco-clm settings                      # every setting the config page sets: its value, where it comes
                                         # from (database, default); a password: where only
-cisco-clm check                         # CUCM (AXL, UDS, the admin list) and the
-                                        # database (in setup mode: says so first, and does not test CUCM)
-cisco-clm admins                        # who CUCM makes an admin of the config page, and how
-                                        # each password will be checked (AXL or UDS)
-cisco-clm admins test axluser           # check one admin's password with CUCM, once, as the
-                                        # login page will (a wrong one counts toward the lockout)
+cisco-clm check                         # the shared login (cisco-apps) and the database: 1 if the login
+                                        # does not answer
 cisco-clm certificates                  # the certificates managed, as last read: 1 if one needs a look (for
                                         # a monitoring system)
 cisco-clm serve                         # the service (systemd runs it)
@@ -417,11 +355,13 @@ fakes. To check on real servers, a test cluster first ("Check", then "Test Renew
 
 ```bash
 python3 -m venv .venv
+.venv/bin/pip install -e ../cisco-apps/client   # cisco-apps' library, from its clone
 .venv/bin/pip install -e '.[test]'
 .venv/bin/pytest
 ```
 
-The core (login, sessions, settings pages, setup wizard, installer) is copied
-from Cisco PRC, itself from Cisco PDM and Cisco UMB; keep fixes in step with them. The
+The login and the pages' common parts are cisco-apps' (`ciscoapps_client`). The settings
+pages and the installer are copied from Cisco PRC, itself from Cisco PDM and Cisco UMB; keep
+fixes in step with them. The
 servers' clients are in `devices/`, the runs in `engine.py`, and `tests/fakenet.py` holds the
 servers in memory that the engine's and the pages' tests use.

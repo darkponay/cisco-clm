@@ -11,7 +11,7 @@ import threading
 import time
 
 import pytest
-from starlette.testclient import TestClient
+from ciscoapps_client.testing import FakeCiscoApps
 
 from ciscoclm import ca, config, history
 from ciscoclm.certinfo import from_pem
@@ -20,9 +20,10 @@ from ciscoclm.inventory import Authority
 from ciscoclm.server import State, create_app
 from ciscoclm.web import servers
 from ciscoclm.web.runs import described
+from ciscoclm.web.views import AdminViews
 from tests.fakenet import FakeClients, Site, authority, public_certificate
-from tests.test_cli import EXAMPLE, EXAMPLE_SETTINGS
-from tests.test_web import BASE, FakeUds, csrf_of, login, make_admin, new_form, no_inline_script, post, set_admins
+from tests.test_cli import EXAMPLE
+from tests.test_web import BASE, browser, csrf_of, login, new_form, no_inline_script, post
 
 PEM = "-----BEGIN CERTIFICATE-----"
 
@@ -54,9 +55,10 @@ def pages(tmp_path):
     """(browser of a logged-in admin, the Site, the views)"""
     site = Site(tmp_path / "clm.db")
     site.store._db.execute("PRAGMA synchronous = OFF")
-    cfg = config.load(EXAMPLE, EXAMPLE_SETTINGS)
+    cfg = config.load(EXAMPLE)
     cfg = dataclasses.replace(cfg, web=dataclasses.replace(cfg.web, admin_base_url=BASE, listen_socket="/run/x.sock"))
-    state = State(cfg, store=site.store, clients=Clients(site.net))
+    fake = FakeCiscoApps("cisco-clm")
+    state = State(cfg, store=site.store, apps=fake.client(), clients=Clients(site.net))
     site.settings = {"acme.terms_agreed": True}
     site.sent = []
 
@@ -67,12 +69,10 @@ def pages(tmp_path):
     state.current = current
     state.engine = Engine(site.store, current, clients=Clients(site.net), sleep=no_wait,
                           send=lambda cfg, password, message: site.sent.append(message))
-    set_admins(state)
-    admin = make_admin(state, FakeUds())
-    with TestClient(create_app(state, run_jobs=False, admin=admin), base_url="https://testserver",
-                    headers={"X-Cisco-Clm-Https": "1"}, follow_redirects=False) as client:
+    admin = AdminViews(state)
+    with browser(create_app(state, run_jobs=False, admin=admin), fake) as client:
         site.state = state
-        assert login(client).status_code == 303
+        assert login(client).status_code == 200
         yield client, site, admin
 
 
@@ -408,12 +408,12 @@ def test_the_page_of_a_run_in_progress_loads_itself_again(pages):
     time.sleep(0.01)
     # Another address each time: with a “#”, a browser never loads the one it is on again.
     assert re.search(again, client.get(html.unescape(first)).text)[1] != first
-    (session,) = admin.sessions._sessions.values()
-    before = session.seen = session.seen - 60
+    (login_,) = client.fake.logins.values()  # the session, as cisco-apps has it
+    before = login_.uses
     client.get(f"/ui/runs/{id}?live=1")
-    assert session.seen == before  # nobody asked: the session goes on aging
+    assert login_.uses == before  # nobody asked: the session goes on aging
     client.get(f"/ui/runs/{id}")
-    assert session.seen > before
+    assert login_.uses == before + 1
 
 
 @pytest.mark.parametrize("sent", [{"kind": "destroy"}, {"kind": "renewal", "mode": "x"}, {"kind": "check", "certificate": "x"}])

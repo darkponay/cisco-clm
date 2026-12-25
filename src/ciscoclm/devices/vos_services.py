@@ -26,9 +26,7 @@ import httpx
 import paramiko
 from defusedxml import ElementTree as ET
 
-from ciscoclm.cucm import soap
-from ciscoclm.cucm.uds import basic_auth_header
-from ciscoclm.devices import ssh
+from ciscoclm.devices import soap, ssh
 from ciscoclm.devices.errors import DeviceAuthError, DeviceError, DeviceUnreachable, DeviceUntrusted
 from ciscoclm.devices.vos import one_line, transport_error
 
@@ -265,7 +263,7 @@ async def restart_feature_service(
         transport=transport,
         trust_env=False,  # straight to the server, never through a proxy of the environment
         headers={
-            "Authorization": basic_auth_header(username, password),
+            "Authorization": soap.basic_auth_header(username, password),
             "Content-Type": "text/xml; charset=utf-8",
             "SOAPAction": '""',
         },

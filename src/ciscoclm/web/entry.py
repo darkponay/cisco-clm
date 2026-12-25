@@ -23,7 +23,7 @@ from ciscoclm.web import fields as setting_fields
 from ciscoclm.web.fields import Field, FieldProblem
 
 if TYPE_CHECKING:
-    from ciscoclm.web.sessions import Session
+    from ciscoapps_client import Session
 
 SECRETS = ("password", "secret")  # the kinds of field never shown again: one line, several lines
 ENTRY_BODY = 256 * 1024  # a page's form, with pasted certificates

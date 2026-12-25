@@ -41,8 +41,8 @@ from urllib.parse import quote, quote_plus
 import httpx
 
 from ciscoclm.certinfo import CertInfo, describe, from_pem
-from ciscoclm.cucm.soap import url_host
 from ciscoclm.devices.errors import DeviceAuthError, DeviceError, DeviceUnreachable, DeviceUntrusted
+from ciscoclm.devices.soap import url_host
 from ciscoclm.devices.tls import refused
 
 _CERTS = "/api/provisioning/certs"

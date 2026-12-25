@@ -9,40 +9,28 @@ EXAMPLE = Path(__file__).resolve().parents[1] / "config.example.toml"
 
 def test_example_config_loads():
     """The example is the bootstrap file only: every other setting has its default until it is
-    set on the config page (the setup wizard sets CUCM)."""
+    set on the config page."""
     cfg = config.load(EXAMPLE)
     assert cfg.notes == ()
     assert set(cfg.origins.values()) == {"default"}
-    assert not cfg.cucm_set and cfg.cucm.axl_version == "15.0" and cfg.cucm.ca_pem == ""
-    assert cfg.web.admin_groups == ("Standard CCM Super Users",) and cfg.web.admin_refresh_seconds == 60
     assert cfg.web.admin_base_url == "https://svc.example.net/clm"
     assert cfg.web.listen_socket == "/run/cisco-clm/http.sock" and cfg.web.listen_port == 8088
     assert str(cfg.database.path).replace("\\", "/") == "/var/lib/cisco-clm/cisco-clm.db"
-    set_up = config.load(EXAMPLE, {"cucm.publisher": "cucm-pub.example.net", "cucm.api_user": "x"})
-    assert set_up.cucm_set and set_up.cucm.publisher == "cucm-pub.example.net"
-
-
-MINIMAL = {"cucm.publisher": "p", "cucm.api_user": "x"}  # as set on the config page
 
 
 def _load(tmp_path, text="", settings=None):
     """The bootstrap file `text`, with the config page's `settings` (the database's)."""
     path = tmp_path / "c.toml"
     path.write_text(text, encoding="utf-8")
-    return config.load(path, {**MINIMAL, **(settings or {})})
+    return config.load(path, settings or {})
 
 
 def test_bad_values(tmp_path):
     def load(settings=None, text=""):
         return _load(tmp_path, text, settings)
 
-    # Not set yet (a new install): setup mode, the config page's wizard sets it.
-    path = tmp_path / "c.toml"
-    path.write_text("", encoding="utf-8")
-    unset = config.load(path, {"cucm.api_user": "x"})
-    assert unset.cucm.publisher == "" and not unset.cucm_set
-    with pytest.raises(config.ConfigError, match="unknown setting.*api_usr"):
-        load(text='[cucm]\napi_usr = "x"\n')  # typo must not fall back to the default
+    with pytest.raises(config.ConfigError, match="unknown setting.*listen_prt"):
+        load(text='[web]\nlisten_prt = 1\n')  # typo must not fall back to the default
     with pytest.raises(config.ConfigError, match="unknown section.*stalwart"):
         load(text='[stalwart]\nurl = "x"\n')
     with pytest.raises(config.ConfigError, match=r"unknown setting\(s\) in \[renewal\]: hour"):
@@ -65,21 +53,24 @@ def test_trusted_proxies_are_normalized(tmp_path):
 
 
 def test_host_names_are_checked(tmp_path):
-    def load(publisher):
-        return _load(tmp_path, settings={"cucm.publisher": publisher})
+    def load(host):
+        return _load(tmp_path, settings={"notify.smtp_host": host})
 
-    assert load("cucm-pub.example.net").cucm.publisher == "cucm-pub.example.net"
-    assert load("fd00::10").cucm.publisher == "fd00::10"
-    assert not load("").cucm_set  # empty: not set (setup mode)
-    for bad in ("cucm.example.net:8443", "https://cucm.example.net", "cucm/axl"):
+    assert load("mail.example.net").notify.smtp_host == "mail.example.net"
+    assert load("fd00::10").notify.smtp_host == "fd00::10"
+    for bad in ("mail.example.net:25", "https://mail.example.net", "mail/x"):
         with pytest.raises(config.ConfigError, match="host name or IP address"):
             load(bad)
 
 
-def test_ipv6_publisher_url_is_bracketed():
-    from ciscoclm.cucm.axl import AxlClient
+def test_an_ipv6_server_is_bracketed_in_a_url_and_a_password_is_latin1_when_possible():
+    import base64
 
-    assert AxlClient("fd00::10", "u", "p").url == "https://[fd00::10]:8443/axl/"
+    from ciscoclm.devices.soap import basic_auth_header, url_host
+
+    assert url_host("fd00::10") == "[fd00::10]" and url_host("cucm.example.net") == "cucm.example.net"
+    assert base64.b64decode(basic_auth_header("léa", "été")[6:]) == "léa:été".encode("iso-8859-1")
+    assert base64.b64decode(basic_auth_header("léa", "€uro")[6:]) == "léa:€uro".encode()
 
 
 def test_web_checks(tmp_path):
@@ -89,16 +80,27 @@ def test_web_checks(tmp_path):
         _load(tmp_path, '[web]\nlisten_socket = "http.sock"\n')
 
 
-def test_no_section_or_setting_is_obsolete_yet(tmp_path):
-    """Cisco CLM's first version: no section or setting of an older version to accept and
-    ignore (the mechanism is Cisco PDM's), so Cisco PDM's own sections are unknown ones."""
-    assert config.OBSOLETE_SECTIONS == {} and config.OLD_SETTINGS == {}
-    assert _load(tmp_path).notes == ()
+def test_what_cisco_apps_sets_now_is_ignored_in_the_file_and_said(tmp_path):
+    """The settings of version 0.1 that every application shares now: the file does not stop the service."""
+    cfg = _load(tmp_path, """[cucm]
+publisher = "bad:8443"
+anything = 1
+
+[web]
+admin_base_url = "https://svc.example.net/clm"
+timezone = "Mars/Olympus"
+admin_users = ["bjones"]
+""")
+    assert cfg.timezone == "" and cfg.web.admin_base_url == "https://svc.example.net/clm"
+    where = "set on Cisco Apps Administration, for every application of this server"
+    assert len(cfg.notes) == 3 and all(where in note and "Remove it from config.toml." in note for note in cfg.notes)
+    assert any("[cucm] section: ignored" in note for note in cfg.notes)
+    assert any("web.timezone = " in note for note in cfg.notes) and any("web.admin_users = " in note for note in cfg.notes)
     for text in ("[ad]\n", "[general]\n", "[[stalwart]]\n", "[adx]\n"):
         with pytest.raises(config.ConfigError, match="unknown section"):
             _load(tmp_path, text)
-    with pytest.raises(config.ConfigError, match="unknown setting.*ca_file"):
-        _load(tmp_path, '[cucm]\nca_file = "/etc/cisco-clm/cucm-ca.pem"\n')
+    with pytest.raises(config.ConfigError, match="may not set: cucm.publisher"):  # nor from the database
+        _load(tmp_path, settings={"cucm.publisher": "x"})
 
 
 # A bootstrap file as the installer writes it on a real host (every page setting is in its database).
@@ -114,15 +116,15 @@ admin_base_url = "https://svc.example.net/clm"
 """
 
 # A file that also sets page settings (written by hand).
-PAGES = """[cucm]
-publisher = "old-pub.example.net"
-api_user = "old-api"
-axl_version = "12.5"
+PAGES = """[renewal]
+time = "12:05"
+days_before = 12
+
+[notify]
+smtp_host = "old-mail.example.net"
 
 [web]
 admin_base_url = "https://svc.example.net/clm"
-timezone = "Europe/Paris"
-admin_users = ["bjones"]
 """
 
 
@@ -134,9 +136,9 @@ def test_the_installers_bootstrap_file_loads_with_no_note(tmp_path):
     assert cfg.web.listen_socket == "/run/cisco-clm/http.sock"
     assert cfg.web.admin_base_url == "https://svc.example.net/clm"
     assert str(cfg.database.path).replace("\\", "/") == "/var/lib/cisco-clm/cisco-clm.db"
-    settings = {"cucm.publisher": "cucm-pub.example.net", "cucm.api_user": "axluser"}
+    settings = {"renewal.time": "22:05", "notify.smtp_host": "mail.example.net"}
     cfg = config.load(path, settings)
-    assert cfg.notes == () and cfg.cucm_set and cfg.cucm.publisher == "cucm-pub.example.net"
+    assert cfg.notes == () and cfg.notify.smtp_host == "mail.example.net"
     assert {k for k, v in cfg.origins.items() if v == "database"} == set(settings)
 
 
@@ -147,43 +149,40 @@ def test_page_settings_in_the_file_are_ignored_and_reported(tmp_path):
     path = tmp_path / "config.toml"
     path.write_text(PAGES, encoding="utf-8")
     cfg = config.load(path)
-    assert not cfg.cucm_set and cfg.cucm.publisher == "" and cfg.cucm.api_user == ""
-    assert cfg.cucm.axl_version == "15.0" and cfg.web.timezone == "" and cfg.web.admin_users == ()
+    assert (cfg.renewal.time, cfg.renewal.days_before, cfg.notify.smtp_host) == ("03:30", 30, "")
     assert set(cfg.origins.values()) == {"default"}
     assert cfg.web.admin_base_url == "https://svc.example.net/clm"  # a bootstrap setting: read
     assert cfg.notes == (
-        "config.toml still sets cucm.publisher, cucm.api_user, cucm.axl_version, web.timezone, web.admin_users: "
-        "ignored, they are set on the config page only (System > CUCM Settings; System > Configuration Site "
-        "Access). Remove them from config.toml (set them there first if they are not set yet).",)
+        "config.toml still sets renewal.time, renewal.days_before, notify.smtp_host: ignored, they are set on the config page "
+        "only (System > Renewal Schedule; System > Email Notifications). Remove them from config.toml (set them there first "
+        "if they are not set yet).",)
 
     # The database's values are used, the file's never.
-    cfg = config.load(path, {"cucm.publisher": "pub.example.net", "cucm.api_user": "api", "web.timezone": "UTC"})
-    assert cfg.cucm.publisher == "pub.example.net" and cfg.cucm.api_user == "api" and cfg.web.timezone == "UTC"
-    assert cfg.origins["cucm.publisher"] == "database" and cfg.origins["web.admin_users"] == "default"
-    assert cfg.cucm.axl_version == "15.0" and cfg.web.admin_users == () and len(cfg.notes) == 1
+    cfg = config.load(path, {"renewal.time": "22:05"})
+    assert cfg.renewal.time == "22:05" and cfg.renewal.days_before == 30 and len(cfg.notes) == 1
+    assert cfg.origins["renewal.time"] == "database" and cfg.origins["renewal.days_before"] == "default"
 
     # Ignored values are not checked either; one page setting alone gets its own wording.
-    path.write_text('[cucm]\npublisher = "bad:8443"\n', encoding="utf-8")
+    path.write_text('[renewal]\ntime = "25:99"\n', encoding="utf-8")
     assert config.load(path).notes == (
-        "config.toml still sets cucm.publisher: ignored, it is set on the config page only (System > CUCM "
-        "Settings). Remove it from config.toml (set it there first if it is not set yet).",)
+        "config.toml still sets renewal.time: ignored, it is set on the config page only (System > Renewal Schedule). Remove "
+        "it from config.toml (set it there first if it is not set yet).",)
 
     # A misspelled or unknown key is still refused.
-    for typo in (PAGES.replace("timezone =", "time_zone ="), PAGES.replace("api_user =", "api_users =")):
+    for typo in (PAGES.replace("time =", "hour ="), PAGES.replace("smtp_host =", "smtp_hots =")):
         path.write_text(typo, encoding="utf-8")
         with pytest.raises(config.ConfigError, match="unknown setting"):
             config.load(path)
 
 
 def test_the_renewal_settings(tmp_path):
-    base = {"cucm.publisher": "cucm-pub.example.net", "cucm.api_user": "cisco-clm-api"}
-    plain = _load(tmp_path, settings=base)
+    plain = _load(tmp_path)
     assert plain.renewal.enabled and plain.renewal.time == "03:30" and plain.renewal.days_before == 30
     assert not plain.acme.terms_agreed and plain.notify.when == "never"
-    other = _load(tmp_path, settings={**base, "renewal.time": "22:05", "renewal.days_before": 20})
+    other = _load(tmp_path, settings={"renewal.time": "22:05", "renewal.days_before": 20})
     assert other.renewal.time == "22:05" and other.origins["renewal.time"] == "database"
     assert config.setting_menu("renewal.time") == "System > Renewal Schedule"
     for bad in ({"renewal.time": "24:00"}, {"renewal.time": "3h30"}, {"renewal.days_before": 0},
                 {"acme.dns_servers": ["dns.example.net"]}, {"acme.contact": "nobody"}, {"notify.when": "sometimes"}):
         with pytest.raises(config.ConfigError, match=next(iter(bad))):
-            _load(tmp_path, settings={**base, **bad})
+            _load(tmp_path, settings=bad)

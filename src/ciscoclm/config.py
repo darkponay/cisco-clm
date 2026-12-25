@@ -5,7 +5,9 @@ database, where the service listens, the config page's own address); the install
 it. Every other setting (PAGE_SETTINGS) is set on the config page only: it is kept in the
 database (store.settings), else it has its default. parse() takes those as `overrides` and
 validates everything the same way, and Config.origins says where each value comes from
-("database" or "default"). A page setting written in the file is ignored and reported
+("database" or "default"). The login, the administrators, CUCM's settings and the time zone are
+cisco-apps', the same for every application of the host: Config.timezone is the only one Cisco CLM
+needs, given by the running service (server.State.current). A page setting written in the file is ignored and reported
 (Config.notes). Passwords and keys are never in the file (the config page keeps them in the
 database). Unknown or misspelled settings are errors, so a typo never falls back to a default
 silently.
@@ -21,48 +23,45 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from ciscoclm.cucm.admins import ADMIN_MAX_AGE, MAX_REFRESH_SECONDS, name_problem
 from ciscoclm.net import IPAddress, parse_ip
 
 DEFAULT_PATH = Path("/etc/cisco-clm/config.toml")
 
-SECTIONS = ("cucm", "renewal", "acme", "notify", "web", "database")
-# Sections of older versions: accepted, ignored, and reported (Config.notes). None yet: this is
-# Cisco CLM's first version.
-OBSOLETE_SECTIONS: dict[str, str] = {}
-DEFAULT_ADMIN_GROUPS = ("Standard CCM Super Users",)
+SECTIONS = ("renewal", "acme", "notify", "web", "database")
+SHARED = "set on Cisco Apps Administration, for every application of this server"
+# Sections of older versions: accepted, ignored, and reported (Config.notes).
+OBSOLETE_SECTIONS: dict[str, str] = {
+    "cucm": f"config.toml still has a [cucm] section: ignored, CUCM's settings are {SHARED}. Remove it from config.toml.",
+}
 
 # The settings the config page sets (kept in the database; never read from the file). The
 # others (BOOTSTRAP) stay in the file: Cisco CLM needs them before its database and pages exist.
 PAGE_SETTINGS = (
-    "cucm.publisher", "cucm.api_user", "cucm.axl_version", "cucm.ca_pem",
     "renewal.enabled", "renewal.time", "renewal.days_before",
     "acme.directory", "acme.contact", "acme.terms_agreed", "acme.dns_servers", "acme.propagation_seconds",
     "acme.preferred_chain",
     "notify.when", "notify.recipients", "notify.sender", "notify.smtp_host", "notify.smtp_port", "notify.security",
     "notify.username",
-    "web.timezone", "web.admin_groups", "web.admin_users", "web.admin_refresh_seconds",
 )
-# The sections each renewal run reads again from the database (server.State.current): a change on their
-# pages applies to the next run, without a restart. The others apply when Cisco CLM restarts.
-LIVE_SECTIONS = ("renewal", "acme", "notify")
+# Their sections: each renewal run reads them again from the database (server.State.current), so that a change
+# applies to the next run, without a restart.
+PAGE_SECTIONS = ("renewal", "acme", "notify")
 BOOTSTRAP = (
     "database.path", "web.listen_socket", "web.listen_host", "web.listen_port", "web.trusted_proxies",
     "web.admin_base_url",
 )
 # The config page's menu entries that set the settings (PAGE_SETTINGS).
-CUCM_MENU = "System > CUCM Settings"
 RENEWAL_MENU = "System > Renewal Schedule"
 ACME_MENU = "System > Let's Encrypt Settings"
 NOTIFY_MENU = "System > Email Notifications"
-ACCESS_MENU = "System > Configuration Site Access"
-SETTING_MENUS = (CUCM_MENU, RENEWAL_MENU, ACME_MENU, NOTIFY_MENU, ACCESS_MENU)
+SETTING_MENUS = (RENEWAL_MENU, ACME_MENU, NOTIFY_MENU)
 # Settings older versions read from the file that no page setting takes as they are: accepted,
-# ignored, and reported (Config.notes; {value}: what the file sets). None yet: this is Cisco CLM's
-# first version. No secret file and no CA file are ever read, and no domain is added to a login name.
-OLD_SETTINGS: dict[str, str] = {}
+# ignored, and reported (Config.notes; {value}: what the file sets).
+OLD_SETTINGS: dict[str, str] = {
+    f"web.{name}": f"config.toml still sets web.{name} = {{value}}: ignored, it is {SHARED}. Remove it from config.toml."
+    for name in ("timezone", "admin_groups", "admin_users", "admin_refresh_seconds")
+}
 MAX_PEM = 64 * 1024  # a pasted CA certificate (or chain)
 # Let's Encrypt's two services (acme.directory). Certificates of the staging one are trusted by nobody:
 # they only prove that a renewal would work, without counting against the limits of the real one.
@@ -86,19 +85,11 @@ class ConfigError(Exception):
 
 
 @dataclass(frozen=True)
-class CucmConfig:
-    publisher: str
-    api_user: str
-    axl_version: str
-    ca_pem: str = ""  # the CA certificate(s) set on the config page (PEM); empty: the system's authorities
-
-
-@dataclass(frozen=True)
 class RenewalConfig:
     """When the certificates are checked, and how long before their end they are renewed."""
 
     enabled: bool = True  # False: only the runs asked for on the pages
-    time: str = "03:30"  # HH:MM in web.timezone, every day
+    time: str = "03:30"  # HH:MM in Config.timezone, every day
     days_before: int = 30  # a certificate may have its own
 
 
@@ -134,17 +125,9 @@ class WebConfig:
     listen_host: str
     listen_port: int
     listen_socket: str  # Unix socket path; when set, it replaces listen_host/listen_port
-    trusted_proxies: frozenset[IPAddress]  # only these may tell us the client's IP (X-Forwarded-For)
+    trusted_proxies: frozenset[IPAddress]  # over TCP: where Apache connects from
     # The users' config page, e.g. https://svc.example.net/clm (empty = no config page).
     admin_base_url: str = ""
-    # Time zone of the times shown on the config page (IANA name); empty = the server's.
-    timezone: str = ""
-    # Who may use the config page: members of these CUCM access control groups,
-    # plus the CUCM accounts listed in admin_users. Read from CUCM every
-    # admin_refresh_seconds with Cisco CLM's own AXL account.
-    admin_groups: tuple[str, ...] = DEFAULT_ADMIN_GROUPS
-    admin_users: tuple[str, ...] = ()
-    admin_refresh_seconds: int = 60
 
 
 @dataclass(frozen=True)
@@ -155,7 +138,6 @@ class DatabaseConfig:
 @dataclass(frozen=True)
 class Config:
     path: Path
-    cucm: CucmConfig
     renewal: RenewalConfig
     acme: AcmeConfig
     notify: NotifyConfig
@@ -164,12 +146,9 @@ class Config:
     notes: tuple[str, ...] = ()  # worth telling an administrator (an obsolete section, a setting ignored...)
     # Where each PAGE_SETTINGS value comes from: "database" (the config page) or "default".
     origins: Mapping[str, str] = field(default_factory=dict)
-
-    @property
-    def cucm_set(self) -> bool:
-        """CUCM's address and Cisco CLM's account there are set (its password is checked
-        apart: it is a secret). Without them the service starts in setup mode."""
-        return bool(self.cucm.publisher and self.cucm.api_user)
+    # The time zone of renewal.time and of the times shown (IANA name; empty: the server's): cisco-apps', the same for
+    # every application. Never read from the file or the database's settings: server.State.current gives it.
+    timezone: str = ""
 
 
 class _Section:
@@ -246,7 +225,7 @@ def _admin_url(url: str) -> None:
     a valid port, no user name, query or fragment."""
     message = (
         "web.admin_base_url must be an https:// address such as https://host.example.net/clm "
-        "(users type their password on that page)"
+        "(the login's cookie is never sent over plain HTTP)"
     )
     if not re.match(r"^https://[^/?#\s@]+(/[^?#\s]*)?$", url):
         raise ConfigError(message)
@@ -281,37 +260,12 @@ def _web(web: _Section) -> WebConfig:
     admin_url = web.str("admin_base_url", "").rstrip("/")
     if admin_url:
         _admin_url(admin_url)
-    timezone = web.str("timezone", "")
-    if timezone:
-        try:
-            ZoneInfo(timezone)
-        except (ZoneInfoNotFoundError, ValueError):
-            raise ConfigError(
-                f"web.timezone: unknown time zone {timezone!r} (an IANA name such as Europe/Paris; "
-                "the system's time zone data must be installed)"
-            ) from None
-    groups = _names(web.str_list("admin_groups", list(DEFAULT_ADMIN_GROUPS)), "web.admin_groups")
-    users = _names(web.str_list("admin_users", []), "web.admin_users")
-    if admin_url and not groups and not users:
-        raise ConfigError(
-            "web.admin_groups and web.admin_users are both empty: nobody could log in to the config page"
-        )
-    admin_refresh = web.int("admin_refresh_seconds", 60, minimum=30)
-    if admin_refresh > MAX_REFRESH_SECONDS:
-        raise ConfigError(
-            f"web.admin_refresh_seconds must be at most {MAX_REFRESH_SECONDS}: without a read of the admin list "
-            f"for {ADMIN_MAX_AGE // 60} minutes, nobody is let in to the config page"
-        )
     return WebConfig(
         listen_host=host,
         listen_port=port,
         listen_socket=socket_path,
         trusted_proxies=frozenset(proxies),
         admin_base_url=admin_url,
-        timezone=timezone,
-        admin_groups=groups,
-        admin_users=users,
-        admin_refresh_seconds=admin_refresh,
     )
 
 
@@ -380,29 +334,13 @@ def _notify(notify: _Section) -> NotifyConfig:
                         security=security, username=username)
 
 
-def _names(values: tuple[str, ...], setting: str) -> tuple[str, ...]:
-    """CUCM group names or user IDs, without duplicates (compared ignoring case)."""
-    out: list[str] = []
-    for value in values:
-        problem = name_problem(value)
-        if problem is not None:
-            raise ConfigError(f"{setting}: {value!r}: {problem}")
-        if value.casefold() not in {v.casefold() for v in out}:
-            out.append(value)
-    return tuple(out)
-
-
 def setting_menu(key: str) -> str:
     """The config page's menu entry that sets a PAGE_SETTINGS key ("cucm.publisher")."""
-    if key.startswith("cucm."):
-        return CUCM_MENU
     if key.startswith("renewal."):
         return RENEWAL_MENU
     if key.startswith("acme."):
         return ACME_MENU
-    if key.startswith("notify."):
-        return NOTIFY_MENU
-    return ACCESS_MENU
+    return NOTIFY_MENU
 
 
 def default_path() -> Path:
@@ -472,29 +410,14 @@ def parse(data: dict[str, Any], path: Path, overrides: Mapping[str, Any] | None 
     unknown = sorted(set(data) - set(SECTIONS) - set(OBSOLETE_SECTIONS))
     if unknown:
         raise ConfigError(f"unknown section or setting at top level: {', '.join(unknown)}")
-    cucm = _Section(data, "cucm")
     renewal = _Section(data, "renewal")
     acme = _Section(data, "acme")
     notify = _Section(data, "notify")
     web = _Section(data, "web")
     database = _Section(data, "database")
 
-    # Not set yet on a new install (setup mode: the config page's setup wizard sets them).
-    publisher = cucm.str("publisher", "")
-    if publisher:
-        publisher = _host(publisher, "cucm.publisher")
-    ca_pem = cucm.str("ca_pem", "")
-    if ca_pem and (len(ca_pem) > MAX_PEM or "-----BEGIN CERTIFICATE-----" not in ca_pem):
-        raise ConfigError("cucm.ca_pem must be one or more PEM certificates (-----BEGIN CERTIFICATE-----)")
-
     cfg = Config(
         path=path,
-        cucm=CucmConfig(
-            publisher=publisher,
-            api_user=cucm.str("api_user", ""),
-            axl_version=cucm.str("axl_version", "15.0"),
-            ca_pem=ca_pem,
-        ),
         renewal=_renewal(renewal),
         acme=_acme(acme),
         notify=_notify(notify),
@@ -504,7 +427,7 @@ def parse(data: dict[str, Any], path: Path, overrides: Mapping[str, Any] | None 
         origins=origins,
     )
 
-    for section in (cucm, renewal, acme, notify, web, database):
+    for section in (renewal, acme, notify, web, database):
         extra = section.unknown_keys()
         if extra:
             raise ConfigError(f"unknown setting(s) in [{section._name}]: {', '.join(extra)}")

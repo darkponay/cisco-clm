@@ -7,8 +7,6 @@ delete is not: "Delete successful" is Cisco CLM's, worded as CUCM's two.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-
 ADD, UPDATE, DELETE = "add", "update", "delete"
 STANDARD = {
     ADD: "Add successful",
@@ -24,9 +22,3 @@ def succeeded(flash: list[tuple[str, str]], action: str, *details: str, kind: st
     if not any(text in STANDARD_LINES for _kind, text in flash):
         flash.insert(0, ("ok", STANDARD[action]))
     flash.extend((kind, text) for text in details)
-
-
-def leading(flash: Iterable[tuple[str, str]]) -> int:
-    """Where a page's own notice goes in the Status box: after the standard line, if it opens it."""
-    first = next(iter(flash), None)
-    return 1 if first is not None and first[1] in STANDARD_LINES else 0

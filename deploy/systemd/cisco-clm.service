@@ -1,6 +1,7 @@
 [Unit]
 Description=Cisco CLM (Cisco Certificate Lifecycle Manager)
-After=network-online.target
+# cisco-apps: the login. Cisco CLM starts, and renews the certificates, without it.
+After=network-online.target cisco-apps.service
 Wants=network-online.target
 
 [Service]
@@ -10,8 +11,6 @@ Group=cisco-clm
 ExecStart=/opt/cisco-clm/venv/bin/cisco-clm --config /etc/cisco-clm/config.toml serve
 Restart=on-failure
 RestartSec=5
-# A restart asked for by the config page (settings saved there) exits with 75: started again.
-RestartForceExitStatus=75
 # Stopping waits for nothing: a run cut short is marked so, and the next one goes on from there.
 TimeoutStopSec=30
 UMask=0027

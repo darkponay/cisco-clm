@@ -1,6 +1,6 @@
 """Cisco CLM on a host set up by cisco-apps (cisco-apps' README.md, "For applications"): what
 deploy/install.sh relies on and does (its steps run by bash, from the script itself), Cisco CLM's two
-Apache snippets in the folders of cisco-apps' sites, its product file for the host's root page, and
+Apache snippets in the folders of cisco-apps' sites, its product file (the shared login), and
 CUCM's images, which cisco-apps provides and Apache serves (web/theme.py: the ones the pages use).
 
 The installer's steps run in bash (Git Bash on Windows): the script is sourced without its last line
@@ -21,7 +21,7 @@ from urllib.parse import urljoin, urlsplit
 import pytest
 
 from ciscoclm.web import theme
-from tests.test_setup_cli import placed
+from tests.test_deploy import placed
 
 ROOT = Path(__file__).resolve().parents[1]
 INSTALL = ROOT / "deploy" / "install.sh"
@@ -46,12 +46,15 @@ CISCO_APPS_IMAGES = {
 CISCO_APPS_IMAGES[2] = CISCO_APPS_IMAGES[1]  # level 2 adds Cisco PRC's preset, no image
 CISCO_APPS_IMAGES[3] = CISCO_APPS_IMAGES[2]  # level 3 adds Debian packages (git, curl...), no image
 CISCO_APPS_IMAGES[4] = CISCO_APPS_IMAGES[3]  # level 4 adds Cisco CLM's preset, no image
+CISCO_APPS_IMAGES[5] = CISCO_APPS_IMAGES[4]  # level 5 adds Cisco STM's preset, no image
+CISCO_APPS_IMAGES[6] = CISCO_APPS_IMAGES[5]  # level 6 adds the shared login, no image
+CISCO_APPS_IMAGES[7] = CISCO_APPS_IMAGES[6]  # level 7 adds the pages' common parts, no image
 
 # A fake cisco-apps-update: its level (FAKE_LEVEL), its sites' name (FAKE_SITE) and its host (FAKE_HOST).
 FAKE_CISCO_APPS = """#!/usr/bin/env bash
-level=${FAKE_LEVEL:-4}
+level=${FAKE_LEVEL:-7}
 case "${1:-}" in
-    --version) echo "cisco-apps 0.4.0 (level $level)" ;;
+    --version) echo "cisco-apps 1.1.0 (level $level)" ;;
     --require) [ "$2" -le "$level" ] ;;
     --site) echo "${FAKE_SITE-svc}" ;;
     --host) echo "${FAKE_HOST-svc.example.net}" ;;
@@ -62,7 +65,8 @@ esac
 # Where the sourced script's paths go, in the test folder (relative: bash runs there).
 PATHS = {"CISCO_APPS": "fake/cisco-apps-update", "CONFIG": "etc/cisco-clm/config.toml", "ETC": "etc/cisco-clm",
          "APACHE": "etc/apache2", "APPS": "etc/cisco-apps.d", "PRODUCT": "etc/cisco-apps.d/cisco-clm.toml",
-         "PREFIX": "opt/cisco-clm", "SRC": "opt/cisco-clm/src", "VENV": "opt/cisco-clm/venv"}
+         "PREFIX": "opt/cisco-clm", "SRC": "opt/cisco-clm/src", "VENV": "opt/cisco-clm/venv",
+         "CISCO_APPS_CLIENT": "opt/cisco-apps/src/client", "CHECK_PAUSE": "0"}
 
 
 def script_lines() -> list[str]:
@@ -114,39 +118,39 @@ def body_of(name: str) -> str:
 
 def test_the_installer_requires_cisco_apps_and_its_level():
     lines = script_lines()
-    assert "CISCO_APPS=/usr/local/sbin/cisco-apps-update" in lines and "CISCO_APPS_LEVEL=4" in lines
+    assert "CISCO_APPS=/usr/local/sbin/cisco-apps-update" in lines and "CISCO_APPS_LEVEL=7" in lines
     assert "APPS=/etc/cisco-apps.d" in lines
     assert any(line.startswith("PRODUCT=$APPS/cisco-clm.toml ") for line in lines)
     steps = [line.strip() for line in body_of("main").split("\n")[1:] if re.fullmatch(r" {4}[a-z_]+", line)]
     assert steps == ["check_system", "cisco_apps", "find_code", "find_host", "system_user", "copy_code",
-                     "python_env", "state_dir", "bootstrap_file", "service", "apache", "root_page", "setup_code"]
+                     "python_env", "state_dir", "bootstrap_file", "service", "apache", "shared_login", "check_login"]
 
 
 @needs_bash
 def test_without_cisco_apps_the_installer_stops_before_any_change(tmp_path):
     result = installer(tmp_path, "cisco_apps; echo SITE=$SITE", cisco_apps=False)
     assert result.returncode == 1 and "SITE=" not in result.stdout
-    assert result.stderr.strip().endswith('error: install or upgrade cisco-apps (level 4) first: it is not installed '
+    assert result.stderr.strip().endswith('error: install or upgrade cisco-apps (level 7) first: it is not installed '
                                           'here (cisco-apps\' README.md, "Install on Debian 13")')
     # A dry run says so and goes on: the sites are then taken as the host's first label (find_host).
     result = installer(tmp_path, "cisco_apps; echo SITE=$SITE.", cisco_apps=False, DRY_RUN="1")
     assert result.returncode == 0, result.stderr
     text = said(result)
-    assert "WARNING: fake/cisco-apps-update is not there: install or upgrade cisco-apps (level 4) first" in text
+    assert "WARNING: fake/cisco-apps-update is not there: install or upgrade cisco-apps (level 7) first" in text
     assert "without --dry-run: it stops here" in text and "SITE=." in text
 
 
 @needs_bash
 def test_an_older_cisco_apps_must_be_upgraded_first(tmp_path):
-    for level in ("1", "2", "3"):  # level 3 has the packages, not Cisco CLM's preset
+    for level in ("4", "5", "6"):  # level 6 has the shared login, not the library's pages
         result = installer(tmp_path, "cisco_apps; echo SITE=$SITE", env={"FAKE_LEVEL": level})
         assert result.returncode == 1 and "SITE=" not in result.stdout, level
         assert result.stderr.strip().endswith(
-            "error: install or upgrade cisco-apps (level 4) first: Cisco CLM needs its level 4 or later, not "
-            f'cisco-apps 0.4.0 (level {level}) (cisco-apps\' README.md, "Upgrade")'), level
-    result = installer(tmp_path, "cisco_apps; echo SITE=$SITE.", env={"FAKE_LEVEL": "3"}, DRY_RUN="1")
+            "error: install or upgrade cisco-apps (level 7) first: Cisco CLM needs its level 7 or later, not "
+            f'cisco-apps 1.1.0 (level {level}) (cisco-apps\' README.md, "Upgrade")'), level
+    result = installer(tmp_path, "cisco_apps; echo SITE=$SITE.", env={"FAKE_LEVEL": "6"}, DRY_RUN="1")
     assert result.returncode == 0, result.stderr
-    assert "WARNING: install or upgrade cisco-apps (level 4) first: Cisco CLM needs its level 4 or later" in (
+    assert "WARNING: install or upgrade cisco-apps (level 7) first: Cisco CLM needs its level 7 or later" in (
         result.stderr)
     assert "without --dry-run: it stops here" in said(result) and "SITE=svc." in result.stdout
 
@@ -157,7 +161,7 @@ def test_the_sites_name_and_the_host_come_from_cisco_apps(tmp_path):
                        env={"FAKE_SITE": "voice", "FAKE_HOST": "Voice.Example.Org"})
     assert result.returncode == 0, result.stderr
     assert "SITE=voice APPS_HOST=voice.example.org." in result.stdout
-    assert "cisco-apps 0.4.0 (level 4): installed" in said(result)
+    assert "cisco-apps 1.1.0 (level 7): installed" in said(result)
     assert "its sites: voice (port 80) and voice-ssl (port 443), for voice.example.org" in said(result)
     for bad in ("", "Bad Site", "svc/../x", "-svc"):
         result = installer(tmp_path, "cisco_apps; echo SITE=$SITE", env={"FAKE_SITE": bad})
@@ -279,14 +283,23 @@ def test_python_env_removes_the_clones_build_folder_before_pip_installs_it(tmp_p
     """pip builds in /opt/cisco-clm/src, the git clone that stays: setuptools reuses its build/ and never
     removes from it, so a file deleted upstream would stay in the wheel after a git pull."""
     body = body_of("python_env")
-    assert body.index('run rm -rf "$SRC/build"\n') < body.index('run "$VENV/bin/pip" install ')
+    assert body.index('run rm -rf "$SRC/build" "$CISCO_APPS_CLIENT/build"\n') < body.index('run "$VENV/bin/pip" install ')
     result = installer(tmp_path, "python_env", DRY_RUN="1")
     assert result.returncode == 0, result.stderr
     ran = [line for line in said(result).split("\n") if line.startswith("would run: ")]
-    assert ran[-3:] == [
-        "would run: rm -rf opt/cisco-clm/src/build",
-        "would run: opt/cisco-clm/venv/bin/pip install --quiet --disable-pip-version-check --upgrade opt/cisco-clm/src",
+    pip = "would run: opt/cisco-clm/venv/bin/pip install --quiet --disable-pip-version-check --upgrade"
+    assert ran[-4:] == [
+        "would run: rm -rf opt/cisco-clm/src/build opt/cisco-apps/src/client/build",
+        f"{pip} opt/cisco-apps/src/client",  # cisco-apps' library first, from its folder
+        f"{pip} opt/cisco-clm/src",
         "would run: ln -sfn opt/cisco-clm/venv/bin/cisco-clm /usr/local/bin/cisco-clm"]
+
+
+def test_the_library_is_never_asked_of_a_package_index():
+    """cisco-apps' library is on no index: a package of its name there would be someone else's."""
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    wanted = [*project["dependencies"], *(d for extra in project.get("optional-dependencies", {}).values() for d in extra)]
+    assert wanted and not any("cisco" in d.lower().replace("_", "-") for d in wanted)
 
 
 @needs_bash
@@ -305,7 +318,7 @@ def test_the_readme_installs_and_upgrades_from_the_public_repository():
     url = "https://github.com/darkponay/cisco-clm.git"
     assert any(line.strip() == f'REPO_URL="{url}"' for line in script_lines())  # the installer's default
     install = readme[readme.index("## Install on Debian 13"):readme.index("### First setup")]
-    assert "level 4 (cisco-apps 0.4.0 or later)" in install
+    assert "level 7 (cisco-apps 1.1.0 or later)" in install
     assert re.findall(r"^(?:git|bash) .*$", install, re.M) == [
         f"git clone {url} /opt/cisco-clm/src",
         "bash /opt/cisco-clm/src/deploy/install.sh --dry-run   # what it would do; nothing is changed",
@@ -371,7 +384,7 @@ def test_apache_is_not_restarted_when_nothing_changed(tmp_path):
 
 
 @needs_bash
-def test_apache_shows_a_snippet_that_differs_and_keeps_it_unless_told(tmp_path):
+def test_apache_shows_a_snippet_that_differs_and_replaces_it_unless_told(tmp_path):
     placed_snippets(tmp_path)
     ssl = tmp_path / "etc/apache2/svc-ssl.d/cisco-clm-ssl.conf"
     ssl.write_bytes(ssl.read_bytes().replace(b"RequestHeader unset X-Cisco-Clm-Https early\n", b""))  # an older one
@@ -381,9 +394,15 @@ def test_apache_shows_a_snippet_that_differs_and_keeps_it_unless_told(tmp_path):
     assert "etc/apache2/svc-ssl.d/cisco-clm-ssl.conf differs from Cisco CLM's version:" in text
     assert "+RequestHeader unset X-Cisco-Clm-Https early" in text
     assert "Replace etc/apache2/svc-ssl.d/cisco-clm-ssl.conf (kept as etc/apache2/svc-ssl.d/cisco-clm-ssl.conf.bak)? " \
-           "[y/N] -> n" in text
-    assert "etc/apache2/svc-ssl.d/cisco-clm-ssl.conf: kept as it is" in text
-    assert "nothing changed: apache2 is not restarted" in text
+           "[Y/n] -> y" in text  # the shared login needs it
+    assert "would run: cp -p etc/apache2/svc-ssl.d/cisco-clm-ssl.conf etc/apache2/svc-ssl.d/cisco-clm-ssl.conf.bak" in text
+    assert "would run: systemctl restart apache2" in text
+    # Kept when the admin says so, with a warning.
+    result = installer(tmp_path, 'ask() { return 1; }\n' + APACHE_STEP, env={"WWW_DATA_GROUPS": "cisco-clm"}, DRY_RUN="1",
+                       HOST="svc.example.net", SITE="svc", CODE=ROOT.as_posix())
+    assert ("WARNING: etc/apache2/svc-ssl.d/cisco-clm-ssl.conf: kept as it is; Cisco CLM's login may not work with it"
+            in result.stderr)
+    assert "nothing changed: apache2 is not restarted" in said(result)
 
 
 @needs_bash
@@ -406,24 +425,23 @@ def test_the_snippets_go_in_the_sites_cisco_apps_names_for_the_host_cisco_pdm_us
     assert "etc/apache2/voice-ssl.d/cisco-clm-ssl.conf: written" in said(result)
 
 
-# ----- the host's root page: Cisco CLM's product file, then cisco-apps-update ------------------------------
+# ----- the shared login: Cisco CLM's product file, then cisco-apps-update ----------------------------------
 
 
-def test_the_product_file_is_a_comment_only():
+def test_the_product_file_asks_for_the_shared_login_only():
     raw = PRODUCT_FILE.read_bytes()
     assert raw.endswith(b"\n") and b"\r" not in raw
-    assert tomllib.loads(raw.decode("utf-8")) == {}  # cisco-apps' preset gives Cisco CLM's name, url and notice
-    assert all(line.startswith("# ") for line in raw.decode("utf-8").splitlines())
+    assert tomllib.loads(raw.decode("utf-8")) == {"shared_login": True}  # cisco-apps' preset gives the rest
     assert "Written by Cisco CLM's deploy/install.sh" in raw.decode("utf-8")
 
 
 @needs_bash
-def test_the_root_page_step_writes_the_product_file_then_runs_cisco_apps_update(tmp_path):
+def test_the_shared_login_step_writes_the_product_file_then_runs_cisco_apps_update(tmp_path):
     (tmp_path / "etc/cisco-apps.d").mkdir(parents=True)
-    result = installer(tmp_path, "root_page", DRY_RUN="1", HOST="svc.example.net", CODE=ROOT.as_posix())
+    result = installer(tmp_path, "shared_login", DRY_RUN="1", HOST="svc.example.net", CODE=ROOT.as_posix())
     assert result.returncode == 0, result.stderr
     text = said(result)
-    assert "The host's root page, https://svc.example.net/: Cisco CLM's product file etc/cisco-apps.d/cisco-clm.toml" in (
+    assert "The shared login, https://svc.example.net/: Cisco CLM's product file etc/cisco-apps.d/cisco-clm.toml" in (
         text)
     assert "etc/cisco-apps.d/cisco-clm.toml: written" in text
     assert re.search(r"would run: install -m 644 -o root -g root \S+/deploy/cisco-apps/cisco-clm\.toml "
@@ -431,7 +449,7 @@ def test_the_root_page_step_writes_the_product_file_then_runs_cisco_apps_update(
     assert text.rstrip().endswith("would run: fake/cisco-apps-update")
     # Already there: unchanged; cisco-apps-update runs all the same (it fetches the missing images).
     (tmp_path / "etc/cisco-apps.d/cisco-clm.toml").write_bytes(PRODUCT_FILE.read_bytes())
-    result = installer(tmp_path, "root_page", DRY_RUN="0", HOST="svc.example.net", CODE=ROOT.as_posix())
+    result = installer(tmp_path, "shared_login", DRY_RUN="0", HOST="svc.example.net", CODE=ROOT.as_posix())
     assert result.returncode == 0, result.stderr
     assert "etc/cisco-apps.d/cisco-clm.toml: unchanged" in said(result)
     assert "the page lists 1 application(s): Cisco Certificate Lifecycle Manager" in result.stdout
@@ -441,10 +459,26 @@ def test_the_root_page_step_writes_the_product_file_then_runs_cisco_apps_update(
 def test_a_failed_cisco_apps_update_is_a_warning(tmp_path):
     (tmp_path / "etc/cisco-apps.d").mkdir(parents=True)
     (tmp_path / "etc/cisco-apps.d/cisco-clm.toml").write_bytes(PRODUCT_FILE.read_bytes())
-    result = installer(tmp_path, "root_page; echo DONE", DRY_RUN="0", HOST="svc.example.net", CODE=ROOT.as_posix(),
+    result = installer(tmp_path, "shared_login; echo DONE", DRY_RUN="0", HOST="svc.example.net", CODE=ROOT.as_posix(),
                        CISCO_APPS="false")
     assert result.returncode == 0 and "DONE" in result.stdout, result.stderr
-    assert "WARNING: cisco-apps-update failed (above): the root page may not list Cisco CLM yet" in result.stderr
+    assert "WARNING: cisco-apps-update failed (above): nobody may be able to log in to Cisco CLM yet" in result.stderr
+
+
+@needs_bash
+def test_the_last_step_tells_whether_the_login_answers(tmp_path):
+    dry = installer(tmp_path, "check_login", DRY_RUN="1")
+    assert dry.returncode == 0 and ("would run: runuser -u cisco-clm -- opt/cisco-clm/venv/bin/cisco-clm -c "
+                                    "etc/cisco-clm/config.toml check") in said(dry)
+    # The service of cisco-apps opens Cisco CLM's socket after its update: a few tries.
+    third = ('TRIES=$PWD/tries\n'  # the step runs it from /
+             'runuser() { echo x >> "$TRIES"; [ "$(wc -l < "$TRIES")" -ge 3 ] || { echo "no answer"; return 1; }; }\n')
+    result = installer(tmp_path, third + "check_login; echo DONE")
+    assert result.returncode == 0 and "it answers" in said(result) and "DONE" in result.stdout, result.stderr
+    assert (tmp_path / "tries").read_text().count("x") == 3 and "WARNING" not in result.stderr
+    result = installer(tmp_path, 'runuser() { echo "Login does not answer"; return 1; }\ncheck_login; echo DONE')
+    assert result.returncode == 0 and "DONE" in result.stdout and "Login does not answer" in said(result)
+    assert "WARNING: the shared login does not answer Cisco CLM (above): systemctl status cisco-apps" in result.stderr
 
 
 @needs_bash

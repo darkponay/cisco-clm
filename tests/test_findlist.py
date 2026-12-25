@@ -1,5 +1,5 @@
 """CUCM's Find and List pages on every list of the config page (web/findlist.py): header links that
-sort, "Rows per Page" and the pages, the search row (“Administrators” too), and the session's
+sort, "Rows per Page" and the pages, the search row, and the session's
 memory of each list's search, sort and rows per page, used again by “Back To Find/List”.
 And CUCM's Status box after an action (web/status.py): “Add successful”, “Update successful”,
 “Delete successful” first, the details after; the toolbar's icons; the required-field note
@@ -13,15 +13,15 @@ from pathlib import Path
 
 import pytest
 
+from ciscoclm.inventory import Inventory, Server
 from ciscoclm.web import findlist
 from ciscoclm.web.status import DELETE, UPDATE, succeeded
-from tests.test_admin_login import RefusedAxl
-from tests.test_web import ADMIN_APP, ADMIN_END, BASE, ORIGIN, SUPER, csrf_of, login, set_admins, web  # noqa: F401
+from tests.test_web import BASE, ORIGIN, csrf_of, login, session_of, web  # noqa: F401
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "src" / "ciscoclm" / "web" / "templates"
 CSS = Path(__file__).resolve().parents[1] / "src" / "ciscoclm" / "web" / "static" / "cisco-clm.css"
 # Each list, with the column it is first sorted by.
-LISTS = [("/ui/admins", "/admins", "userid")]
+LISTS = [("/ui/servers", "/servers", "name"), ("/ui/certificates", "/certificates", "name")]
 
 
 def text(client, path, **params):
@@ -41,16 +41,17 @@ def status_lines(page):
     return re.findall(r'<span class="ci24 ci-(\w+)"></span></td><td>(.*?)</td></tr>', box, re.S)
 
 
-def named(state, *names):
-    """Administrators (end users) with these names."""
-    set_admins(state, ADMIN_APP, ADMIN_END + [{"userid": f"user{i}", "displayname": name, "groupname": SUPER}
-                                              for i, name in enumerate(names)])
+def servers(state, *names, kind="cucm"):
+    """Servers with these names, their addresses in this order."""
+    inventory = Inventory(state.store)
+    start = len(inventory.servers())
+    for i, name in enumerate(names, start):
+        inventory.save_server(Server(name=name, kind=kind, host=f"host{i:02}.example.net", username="admin"), "test")
 
 
-def labels_in(page, wanted):
-    """The order in which the list shows these names."""
-    table = grid(page)
-    return sorted((n for n in wanted if f"<td>{n}</td>" in table), key=lambda n: table.index(f"<td>{n}</td>"))
+def shown(page):
+    """The names in the list, from top to bottom."""
+    return re.findall(r'<tr class="row-(?:even|odd)">\s*<td><a href="[^"]*">([^<]+)</a>', grid(page))
 
 
 # ----- every list ---------------------------------------------------------------------
@@ -79,74 +80,64 @@ def test_every_list_has_the_search_row_sort_links_and_rows_per_page(web, path, l
 
 def test_a_header_sorts_up_then_down(web):
     client, state, *_ = web
-    named(state, "Bravo", "alpha", "Charlie")
+    servers(state, "Bravo", "alpha", "Charlie")
     login(client)
-    names = ("alpha", "Bravo", "Charlie")
-    assert labels_in(text(client, "/ui/admins", sort="name"), names) == ["alpha", "Bravo", "Charlie"]  # without case
-    down = text(client, "/ui/admins", sort="name", dir="desc")
-    assert labels_in(down, names) == ["Charlie", "Bravo", "alpha"]
+    assert shown(text(client, "/ui/servers", sort="name")) == ["alpha", "Bravo", "Charlie"]  # without case
+    down = text(client, "/ui/servers", sort="name", dir="desc")
+    assert shown(down) == ["Charlie", "Bravo", "alpha"]
     assert '<span class="sort-desc"></span>' in down and 'aria-sort="descending"' in down
-    assert f'href="{BASE}/admins?sort=name&dir=asc"' in down  # the sorted column's link: the other way
-    assert labels_in(text(client, "/ui/admins", sort="userid"), names) == ["Bravo", "alpha", "Charlie"]  # user0, 1, 2
-    assert labels_in(text(client, "/ui/admins", sort="userid", dir="desc"), names) == ["Charlie", "alpha", "Bravo"]
-    odd = text(client, "/ui/admins", sort="nope", dir="sideways")  # unknown: the first sort
-    assert labels_in(odd, names) == ["Bravo", "alpha", "Charlie"] and '<span class="sort-asc"></span>' in odd
+    assert f'href="{BASE}/servers?sort=name&dir=asc"' in down  # the sorted column's link: the other way
+    assert shown(text(client, "/ui/servers", sort="host")) == ["Bravo", "alpha", "Charlie"]  # host00, 01, 02
+    assert shown(text(client, "/ui/servers", sort="host", dir="desc")) == ["Charlie", "alpha", "Bravo"]
+    odd = text(client, "/ui/servers", sort="nope", dir="sideways")  # unknown: the first sort
+    assert shown(odd) == ["alpha", "Bravo", "Charlie"] and '<span class="sort-asc"></span>' in odd
     # The search row keeps the sort, and a header keeps the search.
-    found = text(client, "/ui/admins", field="name", op="contains", q="a", sort="name", dir="desc")
+    found = text(client, "/ui/servers", field="name", op="contains", q="a", sort="name", dir="desc")
     assert '<input type="hidden" name="sort" value="name">' in found
     assert '<input type="hidden" name="dir" value="desc">' in found
-    assert f'href="{BASE}/admins?field=name&op=contains&q=a&sort=kind&dir=asc"' in found
+    assert f'href="{BASE}/servers?field=name&op=contains&q=a&sort=kind&dir=asc"' in found
 
 
-def test_the_administrators_sort_by_any_column(web):
+def test_the_servers_sort_by_any_column(web):
     client, state, *_ = web
-    set_admins(state, ADMIN_APP, admins_list(3))
+    servers(state, "one", "two")
     login(client)
-    userids = re.findall(r"<tr class=\"row-(?:even|odd)\">\s*<td>(\w+)", text(client, "/ui/admins", sort="userid",
-                                                                                dir="desc"))
-    assert userids == sorted(userids, reverse=True) and len(userids) == 5
-    for column in ("name", "kind", "groups", "check"):
-        assert text(client, "/ui/admins", sort=column).count("sort-asc") == 1
-
-
-def admins_list(count):
-    return ADMIN_END + [{"userid": f"user{i:02}", "displayname": f"User {i:02}", "groupname": "Standard CCM Super Users"}
-                        for i in range(count)]
+    for column in ("name", "kind", "host", "description", "certificates", "state"):
+        page = text(client, "/ui/servers", sort=column)
+        assert page.count('class="sort-asc"') == 1 and len(shown(page)) == 2, column
 
 
 def test_rows_per_page_and_the_pages(web):
     client, state, *_ = web
-    set_admins(state, ADMIN_APP, admins_list(30))  # 32 administrators
+    servers(state, *(f"server{i:02}" for i in range(32)))
     login(client)
-    first = text(client, "/ui/admins")
+    first = text(client, "/ui/servers")
     assert "(1 - 32 of 32)" in first and "Page 1 of" not in first  # 50 a page
-    page1 = text(client, "/ui/admins", rows="25")
+    page1 = text(client, "/ui/servers", rows="25")
     assert "(1 - 25 of 32)" in page1 and "Page 1 of 2" in page1 and '<option value="25" selected>' in page1
-    assert f'href="{BASE}/admins?rows=25&p=2"' in page1  # the pages keep the rows per page
-    page2 = text(client, "/ui/admins", rows="25", p="2")
+    assert f'href="{BASE}/servers?rows=25&p=2"' in page1  # the pages keep the rows per page
+    page2 = text(client, "/ui/servers", rows="25", p="2")
     assert "(26 - 32 of 32)" in page2 and "Page 2 of 2" in page2 and "Previous Page" in page2
-    assert "(1 - 32 of 32)" in text(client, "/ui/admins", rows="7")  # not one of CUCM's choices: 50
-    assert "(1 - 32 of 32)" in text(client, "/ui/admins", rows="²5")
+    assert "(1 - 32 of 32)" in text(client, "/ui/servers", rows="7")  # not one of CUCM's choices: 50
+    assert "(1 - 32 of 32)" in text(client, "/ui/servers", rows="²5")
 
 
-def test_the_administrators_can_be_searched(web):
+def test_the_servers_can_be_searched(web):
     client, state, *_ = web
-    set_admins(state, ADMIN_APP, admins_list(3))
+    servers(state, "cucm-pub", "cucm-sub", "unity")
+    servers(state, "exp-c", kind="expressway-c")
     login(client)
 
     def found(**params):
-        return re.findall(r"<tr class=\"row-(?:even|odd)\">\s*<td>(\w+)", text(client, "/ui/admins", **params))
+        return shown(text(client, "/ui/servers", **params))
 
-    assert found() == ["axluser", "bjones", "user00", "user01", "user02"]
-    assert found(field="userid", op="begins", q="USER") == ["user00", "user01", "user02"]
-    assert found(field="name", op="contains", q="jones") == ["bjones"]
-    assert found(field="name", op="empty") == ["axluser"]  # an application user has no name
-    assert found(field="group", op="contains", q="super") == ["axluser", "bjones", "user00", "user01", "user02"]
-    assert found(field="group", op="contains", q="web.admin_users") == []
-    assert found(sort="userid", dir="desc") == ["user02", "user01", "user00", "bjones", "axluser"]
-    none = text(client, "/ui/admins", q="zzz")
-    assert "No administrator matches the search." in none
-    assert "5 administrators" in none or "5 administrator" in none  # the status still counts the whole list
+    assert found() == ["cucm-pub", "cucm-sub", "exp-c", "unity"]
+    assert found(field="name", op="begins", q="CUCM") == ["cucm-pub", "cucm-sub"]
+    assert found(field="host", op="contains", q="host02") == ["unity"]
+    assert found(field="description", op="empty") == ["cucm-pub", "cucm-sub", "exp-c", "unity"]
+    assert found(field="kind", op="contains", q="expressway") == ["exp-c"]
+    assert found(field="name", op="notempty", sort="name", dir="desc") == ["unity", "exp-c", "cucm-sub", "cucm-pub"]
+    assert "No server matches the search." in text(client, "/ui/servers", field="name", op="begins", q="zzz")
 
 
 # ----- the session keeps each list's search, sort and rows per page -------------------------
@@ -154,31 +145,30 @@ def test_the_administrators_can_be_searched(web):
 
 def test_the_last_search_is_kept_for_the_session(web):
     client, state, _, admin = web
-    named(state, "Bravo", "alpha", "Charlie")
+    servers(state, "Bravo", "alpha", "Charlie")
     login(client)
-    names = ("alpha", "Bravo", "Charlie")
-    searched = text(client, "/ui/admins", field="name", op="contains", q="a", sort="name", dir="desc", rows="25")
-    assert labels_in(searched, names) == ["Charlie", "Bravo", "alpha"]
-    client.get("/ui/admins", params={"field": "name", "op": "begins", "q": "b", "sort": "name", "dir": "desc",
-                                     "rows": "25"})
+    searched = text(client, "/ui/servers", field="name", op="contains", q="a", sort="name", dir="desc", rows="25")
+    assert shown(searched) == ["Charlie", "Bravo", "alpha"]
+    client.get("/ui/servers", params={"field": "name", "op": "begins", "q": "b", "sort": "name", "dir": "desc",
+                                      "rows": "25"})
     # Opened again from the menu: as last seen.
-    again = text(client, "/ui/admins")
-    assert labels_in(again, names) == ["Bravo"] and 'value="b"' in again
+    again = text(client, "/ui/servers")
+    assert shown(again) == ["Bravo"] and 'value="b"' in again
     assert '<option value="25" selected>' in again and '<span class="sort-desc"></span>' in again
     # "Back To Find/List" leads there too.
-    back = client.get("/ui/go", params={"to": "admins"})
-    assert back.status_code == 303 and back.headers["location"] == f"{BASE}/admins"
-    assert labels_in(text(client, "/ui/admins"), names) == ["Bravo"]
+    back = client.get("/ui/go", params={"to": "servers"})
+    assert back.status_code == 303 and back.headers["location"] == f"{BASE}/servers"
+    assert shown(text(client, "/ui/servers")) == ["Bravo"]
     # “Clear Filter”: the whole list, in the same sort and rows per page; kept so.
-    assert f'href="{BASE}/admins?q=&sort=name&dir=desc&rows=25">Clear Filter</a>' in again
-    cleared = text(client, "/ui/admins", q="", sort="name", dir="desc", rows="25")
-    assert labels_in(cleared, names) == ["Charlie", "Bravo", "alpha"]
-    assert labels_in(text(client, "/ui/admins"), names) == ["Charlie", "Bravo", "alpha"]
+    assert f'href="{BASE}/servers?q=&sort=name&dir=desc&rows=25">Clear Filter</a>' in again
+    cleared = text(client, "/ui/servers", q="", sort="name", dir="desc", rows="25")
+    assert shown(cleared) == ["Charlie", "Bravo", "alpha"]
+    assert shown(text(client, "/ui/servers")) == ["Charlie", "Bravo", "alpha"]
     # A new session starts afresh.
     client.post("/ui/logout", data={"csrf": csrf_of(admin)}, headers=ORIGIN)
     login(client)
-    fresh = text(client, "/ui/admins")
-    assert labels_in(fresh, names) == ["Bravo", "alpha", "Charlie"] and '<option value="50" selected>' in fresh
+    fresh = text(client, "/ui/servers")
+    assert shown(fresh) == ["alpha", "Bravo", "Charlie"] and '<option value="50" selected>' in fresh
 
 
 def test_a_listing_reads_only_its_own_values():
@@ -208,9 +198,9 @@ def test_the_search_operators_are_cucms():
 
 
 def test_the_status_box_opens_with_cucms_line(web):
-    client, state, _, admin = web
+    client, _, _, admin = web
     login(client)
-    (session,) = admin.sessions._sessions.values()
+    session = session_of(admin)
     # One action of two parts: CUCM's line once, then each.
     succeeded(session.flash, UPDATE, "First part saved.")
     succeeded(session.flash, UPDATE, "Second part saved.")
@@ -218,12 +208,8 @@ def test_the_status_box_opens_with_cucms_line(web):
                                                                        "Second part saved."]
     succeeded(session.flash, UPDATE, "Nothing changed.", kind="info")
     assert status_lines(text(client, "/ui/about")) == [("ok", "Update successful"), ("info", "Nothing changed.")]
-    # A system notice (CUCM refusing Cisco CLM's password) comes right after CUCM's line.
-    state.axl = RefusedAxl()
     succeeded(session.flash, DELETE, "Something deleted.")
-    lines = status_lines(text(client, "/ui/about"))
-    assert [k for k, _ in lines] == ["ok", "warning", "ok"] and lines[0][1] == "Delete successful"
-    assert lines[1][1].startswith("CUCM refuses the password of Cisco CLM's account") and lines[2][1] == "Something deleted."
+    assert [t for _, t in status_lines(text(client, "/ui/about"))] == ["Delete successful", "Something deleted."]
     # A page with nothing done says CUCM's ready line.
     assert status_lines(admin._env.get_template("_status.html").render(flash=[])) == [("info", "Status: Ready")]
 
@@ -249,6 +235,7 @@ def test_the_required_note_only_where_a_field_is_required(web):
     client, *_ = web
     login(client)
     note = "- indicates required item."
-    assert note in text(client, "/ui/settings/cucm")  # its CUCM publisher and account are required
-    assert note not in text(client, "/ui/settings/access")  # no field required there
-    assert note not in text(client, "/ui/admins")  # nothing to type
+    assert note in text(client, "/ui/servers/new", kind="cucm")  # a server's name and address are required
+    assert note in text(client, "/ui/settings/notify")  # the mail server's port
+    for path in ("/ui/servers", "/ui/runs", "/ui/about"):  # nothing to type
+        assert note not in text(client, path), path

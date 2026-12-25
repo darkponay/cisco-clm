@@ -1,49 +1,38 @@
-"""The running service: the renewals, the administrators kept in memory, and the pages over HTTP.
+"""The running service: the renewals, and the pages over HTTP.
 
 Background jobs:
-- admins:   who may use the config page, from CUCM's access control groups (web.admin_refresh_seconds;
-            only when the config page is on). It keeps the last good list if a read fails; if CUCM refuses
-            the password it pauses, and soap.AuthGuard tries one request again every 35 minutes, so the
-            account is never locked by Cisco CLM
-- schedule: the daily renewal run (engine.py), whether CUCM answers or not
+- schedule: the daily renewal run (engine.py), whether CUCM and cisco-apps answer or not
+- settings: what cisco-apps shares with the applications of this host (Cisco CLM needs the time zone, and CUCM's
+            address for the pages' menu). The last ones are kept in the database, for a start without cisco-apps
+- certificates: a new tomcat certificate of CUCM is given to cisco-apps, so that the login and the applications that
+            read CUCM go on when CUCM presents it. Tried again until cisco-apps answers
 
-A job whose server cannot serve now (conditions.Unavailable) waits and tries again; a job that keeps
-failing is logged when it starts failing, when the failure changes, and then once an hour
-(LOG_REPEAT_SECONDS), never at every try.
-
-Most settings apply when the service restarts. Those of the renewals (config.LIVE_SECTIONS) are read again
-from the database by each run: State.current().
+Everything the pages set is read again from the database by each run (State.current): nothing needs a restart.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-import ssl
-import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from ciscoapps_client import CiscoApps, Refused, Settings, Unavailable
 from starlette.applications import Starlette
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from ciscoclm.certinfo import CertInfo
+from ciscoclm.certinfo import CertInfo, from_pem
 from ciscoclm.clients import Clients
-from ciscoclm.conditions import Unavailable
-from ciscoclm.config import LIVE_SECTIONS, Config, ConfigError
+from ciscoclm.config import PAGE_SECTIONS, Config, ConfigError
 from ciscoclm.config import parse as parse_settings
-from ciscoclm.cucm.admins import ADMIN_MAX_AGE, STALE, Admin, Admins, Stale, changes, load_admins
-from ciscoclm.cucm.axl import AxlClient
-from ciscoclm.cucm.soap import CucmAuthError
 from ciscoclm.engine import Engine
 from ciscoclm.history import OUTCOMES
-from ciscoclm.inventory import CUCM, Certificate, Server
-from ciscoclm.secrets import SecretRefused
+from ciscoclm.inventory import CUCM, IN_SERVICE, INSTALLED, Certificate, Inventory, Server
 from ciscoclm.store import Store, StoreError
 
 if TYPE_CHECKING:
@@ -51,296 +40,130 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-RESTART_EXIT = 75  # the exit status of a restart asked for by the config page (systemd restarts it)
+APP = "cisco-clm"  # its name for cisco-apps: its product file, system user and service
 RETRY_SECONDS = 30
-ADMIN_RELOAD_SECONDS = 10  # at most one on-demand read of the admin list this often
-MANY_ADMINS = 20  # more than this many admins is worth a warning (wrong group configured?)
-LOG_REPEAT_SECONDS = 3600  # a job failing the same way all along: logged again this often
 
 
-def refused_by(exc: SecretRefused) -> str | None:
-    """Which server refused Cisco CLM's password, for the job's status and /health: "cucm"
-    (None: another). By class, so that cucm/soap.py stays as Cisco PDM has it."""
-    if isinstance(exc, CucmAuthError):
-        return "cucm"
-    return None
+def kept_settings(store: Store) -> Settings:
+    """What cisco-apps last gave; before its first answer, or not readable any more: nothing."""
+    text = store.shared_settings()
+    try:
+        return Settings.load(text) if text else Settings()
+    except (ValueError, TypeError, AttributeError) as exc:
+        log.warning("cisco-apps' settings kept in the database are not readable (%s): asked again", exc)
+        return Settings()
 
 
 class State:
-    def __init__(
-        self,
-        cfg: Config,
-        *,
-        store: Store,
-        axl: AxlClient | None = None,
-        tls: ssl.SSLContext | None = None,
-        clients: Callable[..., Clients] = Clients,
-        setup_mode: bool = False,
-    ) -> None:
-        self.cfg = cfg
+    def __init__(self, cfg: Config, *, store: Store, apps: CiscoApps, clients: Callable[..., Clients] = Clients) -> None:
+        self.cfg = cfg  # the bootstrap file's settings; the pages' ones as they were at the start: see current()
         self.store = store
-        self.axl = axl
-        self.tls = tls  # shared by Cisco CLM's connections to CUCM: AXL and the logins (cli.cucm_tls)
+        self.apps = apps
+        self.shared = kept_settings(store)
         self.engine = Engine(store, self.current, clients=clients, installed=self._installed)
-        self.jobs: dict[str, dict[str, object]] = {}
-        # A job failing (not a refused password, not a server that cannot serve): what it failed
-        # with, as (exception class, status), and when that was last logged (monotonic).
-        self._failing: dict[str, tuple[tuple[str, object], float]] = {}
-        self.admins: Admins | None = None
-        self._admins_lock = asyncio.Lock()
-        self._admins_tried_at = -float("inf")  # end of the last read attempt, job or on demand (monotonic)
-        # Setup mode: CUCM is not set up yet (no address, account or password anywhere): no job
-        # runs, the config page opens the setup wizard.
-        self.setup_mode = setup_mode
-        # A restart asked for by the config page (settings changed): serve() then exits with
-        # RESTART_EXIT, and systemd starts the service again with the new settings.
-        self.restart_requested = False
-        self.on_restart: Callable[[], None] | None = None  # set by serve(): stops the HTTP server
-        self._group: asyncio.TaskGroup | None = None
+        self._new_certificate = asyncio.Event()
+        self._given: set[str] = set()  # the certificates (SHA-256) cisco-apps took, or refused for good
 
-    # ----- loaders ------------------------------------------------------
-
-    async def load_admins(self) -> None:
-        """Read who may use the config page (one read at a time)."""
-        web = self.cfg.web
-        async with self._admins_lock:
-            try:
-                admins = await load_admins(self.axl, web.admin_groups, web.admin_users)
-            finally:
-                self._admins_tried_at = time.monotonic()
-            self._set_admins(admins)
-
-    def _set_admins(self, admins: Admins) -> None:
-        old = self.admins
-        if old is None:
-            names = ", ".join(f"{a.userid} ({a.kind})" for a in admins) or "nobody"
-            log.info("admins: %d account(s) may use the config page: %s", len(admins), names)
-        else:
-            change = changes(old, admins)
-            if change:
-                log.info("admins: %s", change)
-        for note in admins.notes:
-            if old is None or note not in old.notes:
-                log.warning("admins: %s", note)
-        if len(admins) > MANY_ADMINS and (old is None or len(old) <= MANY_ADMINS):
-            log.warning("admins: %d accounts may use the config page: is web.admin_groups right?", len(admins))
-        self.admins = admins
-
-    def admin(self, userid: str, kind: str | None = None) -> Admin | Stale | None:
-        """The admin with this user ID (and kind), None if the account is not one,
-        or STALE when the list was never read or is older than ADMIN_MAX_AGE."""
-        admins = self.admins
-        if admins is None or time.monotonic() - admins.loaded_at > ADMIN_MAX_AGE:
-            return STALE
-        admin = admins.get(userid)
-        if admin is None or (kind is not None and admin.kind != kind):
-            return None
-        return admin
-
-    def find_admin(self, typed: str) -> Admin | Stale | None:
-        """The admin a login name designates (its full CUCM user ID, see Admins.get), None
-        if it is not one, or STALE when the list was never read or is older than ADMIN_MAX_AGE."""
-        admins = self.admins
-        if admins is None or time.monotonic() - admins.loaded_at > ADMIN_MAX_AGE:
-            return STALE
-        return admins.get(typed)
-
-    def cucm_retry_at(self) -> float | None:
-        """While CUCM refuses Cisco CLM's own password: when one request will try
-        again (time.time() scale). None when CUCM accepts it."""
-        retry_in = getattr(self.axl, "auth_retry_in", lambda: None)()
-        return None if retry_in is None else time.time() + retry_in
-
-    def admins_age(self) -> float | None:
-        """Seconds since the admin list was read, None if never."""
-        return None if self.admins is None else time.monotonic() - self.admins.loaded_at
-
-    async def reload_admins(self) -> None:
-        """Read the admin list again now, e.g. for a login name that is not in it,
-        so that someone just added in CUCM need not wait for the next read.
-        A read already running (this one's or the job's) is waited for and its
-        result used, even if it failed; a read attempted less than
-        ADMIN_RELOAD_SECONDS ago is not repeated. Errors keep the old list."""
-        if self.axl is None:
-            return
-        web = self.cfg.web
-        arrived = time.monotonic()
-        async with self._admins_lock:  # callers that arrive together wait for one read
-            if self._admins_tried_at >= arrived:  # a read ended while this caller waited
-                return
-            if time.monotonic() - self._admins_tried_at < ADMIN_RELOAD_SECONDS:
-                return
-            try:
-                admins = await load_admins(self.axl, web.admin_groups, web.admin_users)
-            except Exception as exc:
-                log.warning("admins: reading the list again failed: %s", exc)
-                return
-            finally:
-                self._admins_tried_at = time.monotonic()
-            self._set_admins(admins)
-
-    # ----- the renewals -----------------------------------------------------
+    # ----- what is in force ---------------------------------------------------
 
     def current(self) -> Config:
-        """The configuration in force for a run that starts now: the settings of LIVE_SECTIONS as saved, the
-        others as the service started with them."""
+        """The configuration in force for a run that starts now: the settings of the pages as saved, and cisco-apps' time
+        zone."""
         try:
-            saved = {k: v for k, v in self.store.settings().items() if k.split(".", 1)[0] in LIVE_SECTIONS}
-            fresh = parse_settings({}, self.cfg.path, saved)
+            fresh = parse_settings({}, self.cfg.path, self.store.settings())
         except (ConfigError, StoreError) as exc:  # never saved by the pages: the database was changed by hand
             log.error("the renewal settings saved are not usable (%s): those of the start are kept", exc)
-            return self.cfg
-        return replace(self.cfg, **{name: getattr(fresh, name) for name in LIVE_SECTIONS})
+            fresh = self.cfg
+        return replace(self.cfg, timezone=self.shared.timezone, **{name: getattr(fresh, name) for name in PAGE_SECTIONS})
+
+    async def take_settings(self, settings: Settings) -> None:
+        """cisco-apps' settings, at the start and each time they change."""
+        old = self.shared
+        if (settings.publisher, settings.ca_pem) != (old.publisher, old.ca_pem) or not settings.renewed_pem:
+            # A certificate refused for another publisher may be this one's; and cisco-apps forgets the renewed ones when
+            # another certificate is saved there. One it still has is given again for nothing.
+            self._given.clear()
+        self.shared = settings
+        self._new_certificate.set()
+        await asyncio.to_thread(self.store.keep_shared_settings, settings.dump())
+        log.info("cisco-apps' settings: CUCM publisher %s, time zone %s", settings.publisher or "not set yet",
+                 settings.timezone or "the server's")
+
+    # ----- CUCM's own certificate -------------------------------------------------
 
     def _installed(self, server: Server, certificate: Certificate, leaf: CertInfo) -> None:
-        """A new certificate on a server. If it is CUCM's own web certificate, Cisco CLM's connections to CUCM
-        (and so the logins) must accept it from now on, without a restart."""
-        if self.tls is not None and server.kind == CUCM and certificate.service.startswith("tomcat"):
-            self.tls.load_verify_locations(cadata=leaf.pem)
+        """A new certificate on a server: if it is CUCM's own web certificate, cisco-apps must hear of it before CUCM
+        presents it (its Tomcat restarts a little later)."""
+        if server.kind == CUCM and certificate.service.startswith("tomcat"):
+            self._new_certificate.set()
+
+    def _cucm_certificates(self) -> list[tuple[str, CertInfo]]:
+        """The web certificates Cisco CLM last installed on Unified CM: (the server's name, the certificate)."""
+        inventory = Inventory(self.store)
+        servers = {s.id: s for s in inventory.servers() if s.kind == CUCM}
+        found = []
+        for certificate in inventory.certificates():
+            if certificate.server_id not in servers or not certificate.service.startswith("tomcat"):
+                continue
+            last = next((i for i in inventory.issued(certificate.id, 5) if i.state in (INSTALLED, IN_SERVICE)), None)
+            if last is not None:
+                found.append((servers[certificate.server_id].name, from_pem(last.pem)[0]))
+        return found
+
+    async def give_certificates(self) -> bool:
+        """Give cisco-apps the web certificates installed on CUCM that it was not given yet. False: to do again."""
+        if not self.shared.ready:
+            return True  # cisco-apps' settings wake this job once CUCM is set up there
+        for name, leaf in await asyncio.to_thread(self._cucm_certificates):
+            if leaf.sha256 in self._given:
+                continue
+            try:
+                await self.apps.cucm_certificate_renewed(leaf.pem)
+                log.info("cisco-apps trusts the certificate installed on %s", name)
+            except Refused as exc:  # e.g. another server of the cluster's: cisco-apps only talks to the publisher
+                log.info("cisco-apps does not need the certificate installed on %s: %s", name, exc)
+            except Unavailable:
+                return False
+            self._given.add(leaf.sha256)
+        return True
+
+    async def _certificates(self) -> None:
+        while True:
+            self._new_certificate.clear()
+            try:
+                done = await self.give_certificates()
+            except Exception:  # the certificates and the login go on; said, and tried again
+                log.exception("CUCM's new certificate could not be given to cisco-apps")
+                done = False
+            with suppress(TimeoutError):
+                await asyncio.wait_for(self._new_certificate.wait(), None if done else RETRY_SECONDS)
 
     # ----- background jobs ----------------------------------------------
 
-    def request_restart(self) -> bool:
-        """Restart the service (settings saved on the config page): it stops serving and exits
-        with RESTART_EXIT; systemd starts it again. False when nothing can restart it here, or during
-        a run (engine.busy)."""
-        if self.on_restart is None or self.engine.busy:
-            return False
-        self.restart_requested = True
-        log.warning("restarting: settings were changed on the config page")
-        self.on_restart()
-        return True
-
     async def run(self) -> None:
-        """Run the jobs until cancelled. In setup mode, none."""
-        if self.setup_mode:
-            return
+        """Run the jobs until cancelled."""
         cut = await asyncio.to_thread(self.engine.history.interrupt)
         if cut:
             log.warning("%d run(s) were interrupted when the service stopped", cut)
         async with asyncio.TaskGroup() as group:
-            self._group = group
             group.create_task(self.engine.schedule())
-            if self.axl is not None and self.cfg.web.admin_base_url:
-                group.create_task(self._every("admins", self.cfg.web.admin_refresh_seconds, self.load_admins))
-
-    def _job_info(self, name: str, *drop: str) -> dict[str, object]:
-        """A job's status as it is, less the marks of another outcome (`drop`)."""
-        return {k: v for k, v in self.jobs.get(name, {}).items() if k not in drop}
-
-    async def _every(
-        self, name: str, seconds: float, job: Callable[[], Awaitable[None]], wake: asyncio.Event | None = None,
-        wake_paused: bool = False,
-    ) -> None:
-        """Run `job` every `seconds` (sooner when `wake` is set). `wake_paused`: also during a
-        pause after a refused password, or while a server cannot serve."""
-        while True:
-            started = time.monotonic()
-            try:
-                await job()
-            except asyncio.CancelledError:
-                raise
-            except SecretRefused as exc:
-                self._failing.pop(name, None)
-                info = self._job_info(name, "waiting", "reason", "failures")
-                retry_in = getattr(exc, "retry_in", None)
-                if retry_in is None:  # no safe time to try again: retrying would only lock the account
-                    log.error("%s refresh stopped until the service restarts: %s", name, exc)
-                    self.jobs[name] = {
-                        **info, "error": str(exc), "failed_at": time.time(), "stopped": True,
-                        "refused_by": refused_by(exc),
-                    }
-                    return
-                # CUCM: soap.AuthGuard sends one request again after its pause.
-                if not info.get("paused"):
-                    log.error("%s refresh paused: %s", name, exc)
-                self.jobs[name] = {
-                    **info, "error": str(exc), "failed_at": time.time(), "paused": True, "refused_by": refused_by(exc)
-                }
-                if wake is not None and wake_paused:
-                    with suppress(TimeoutError):
-                        await asyncio.wait_for(wake.wait(), max(retry_in, 1.0))
-                    wake.clear()
-                else:
-                    await asyncio.sleep(max(retry_in, 1.0))
-                continue
-            except Unavailable as exc:  # the server cannot serve now: nothing is wrong with this job
-                self._failing.pop(name, None)
-                old = self.jobs.get(name, {})
-                if not old.get("waiting") or old.get("reason") != exc.reason:
-                    log.warning("%s refresh waiting: %s", name, exc.reason)
-                info = self._job_info(name, "paused", "refused_by", "error", "failures")
-                self.jobs[name] = {**info, "waiting": True, "reason": exc.reason, "failed_at": time.time()}
-                if wake is not None and wake_paused:
-                    with suppress(TimeoutError):
-                        await asyncio.wait_for(wake.wait(), max(exc.retry_in, 1.0))
-                    wake.clear()
-                else:
-                    await asyncio.sleep(max(exc.retry_in, 1.0))
-                continue
-            except Exception as exc:  # keep the last good data and try again
-                # Not a refused password (any more), not waiting: neither "paused" nor "waiting".
-                info = self._job_info(name, "paused", "refused_by", "waiting", "reason")
-                failures = int(info.get("failures", 0)) + 1
-                # The same failure is told by its class and status, not its text: texts carry
-                # numbers that change at every try (timings, retry delays).
-                key = (type(exc).__name__, getattr(exc, "status", None))
-                logged = self._failing.get(name)
-                now = time.monotonic()
-                if logged is None or logged[0] != key:
-                    log.warning("%s refresh failed: %s", name, exc)
-                    self._failing[name] = (key, now)
-                elif now - logged[1] >= LOG_REPEAT_SECONDS:
-                    log.warning("%s refresh still failing (%d times): %s", name, failures, exc)
-                    self._failing[name] = (key, now)
-                self.jobs[name] = {**info, "error": str(exc), "failed_at": time.time(), "failures": failures}
-                await asyncio.sleep(min(seconds, RETRY_SECONDS))
-                continue
-            if self.jobs.get(name, {}).get("waiting"):
-                log.info("%s refresh works again", name)
-            self._failing.pop(name, None)
-            self.jobs[name] = {"ok_at": time.time(), "seconds": round(time.monotonic() - started, 2)}
-            if wake is None:
-                await asyncio.sleep(seconds)
-            else:
-                with suppress(TimeoutError):
-                    await asyncio.wait_for(wake.wait(), seconds)
-                wake.clear()
+            group.create_task(self.apps.watch(self.take_settings, self.shared if self.shared.ready else None))
+            group.create_task(self._certificates())
 
     async def aclose(self) -> None:
         await self.engine.stop()
-        if self.axl is not None:
-            await self.axl.aclose()
+        await self.apps.aclose()
         await asyncio.to_thread(self.store.close)
 
     def health(self) -> dict[str, object]:
-        now = time.time()
-        jobs = {
-            name: {k: (round(now - v) if k.endswith("_at") else v) for k, v in info.items()}
-            for name, info in self.jobs.items()
-        }
-        # Listed by who refused the password (refused_by) and by "waiting", not by the jobs' names.
-        stopped = sorted(name for name, info in self.jobs.items() if info.get("stopped"))
-        paused = {name: info.get("refused_by") for name, info in self.jobs.items() if info.get("paused")}
-        waiting = sorted(name for name, info in self.jobs.items() if info.get("waiting"))
+        """Ready: the pages can be opened. The renewals go on without cisco-apps."""
         last = self.engine.history.runs(1)
-        ready = (
-            not self.setup_mode
-            and not stopped
-            and not paused
-            and not waiting
-            and (self.axl is None or not self.cfg.web.admin_base_url or self.admins is not None)
-        )
+        answering = self.apps.answering
         return {
-            "ready": ready,
-            "setup_mode": self.setup_mode,
-            "stopped (password refused, restart needed)": stopped,
-            "paused (CUCM refused the password, retried every 35 minutes)": sorted(
-                name for name, by in paused.items() if by == "cucm"),
-            "admins": None if self.admins is None else len(self.admins),
+            "ready": answering is True,
+            "login (cisco-apps)": "not asked yet" if answering is None else "answers" if answering else "does not answer",
             "run in progress": self.engine.busy,
             "last run": OUTCOMES[last[0].outcome] if last else None,
-            "jobs (seconds ago)": jobs,
         }
 
 

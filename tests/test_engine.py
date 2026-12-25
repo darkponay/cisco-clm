@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -16,7 +17,7 @@ from ciscoclm.engine import Busy, Engine, lacking, seen_outside, wanted_authorit
 from ciscoclm.inventory import IN_SERVICE, INSTALLED, ISSUED, Authority, Certificate, DnsAccount
 from tests.fakenet import FakeClients, Site, authority, public, public_certificate
 
-SETTINGS = {"acme.terms_agreed": True, "web.timezone": "Europe/Paris"}
+SETTINGS = {"acme.terms_agreed": True}
 
 
 @pytest.fixture
@@ -29,8 +30,11 @@ def site(tmp_path):
     async def no_wait(_seconds):
         await asyncio.sleep(0)
 
-    site.engine = Engine(site.store, lambda: config.parse({}, Path("config.toml"), site.settings), clients=FakeClients(site.net),
-                         sleep=no_wait, send=lambda cfg, password, message: site.sent.append(message))
+    def current():
+        return replace(config.parse({}, Path("config.toml"), site.settings), timezone="Europe/Paris")
+
+    site.engine = Engine(site.store, current, clients=FakeClients(site.net), sleep=no_wait,
+                         send=lambda cfg, password, message: site.sent.append(message))
     yield site
     site.store.close()
 
@@ -472,7 +476,7 @@ def test_the_schedule_starts_one_run_a_day_at_its_time(site):
     site.settings["renewal.enabled"] = False
     assert not site.engine.time_to_run(at)
     site.settings["renewal.enabled"] = True
-    now = datetime.now(UTC).astimezone(site.engine.current().web and __import__("zoneinfo").ZoneInfo("Europe/Paris"))
+    now = datetime.now(UTC).astimezone(ZoneInfo(site.engine.current().timezone))
     site.settings["renewal.time"] = f"{now:%H:%M}"
     assert site.engine.time_to_run(datetime.now(UTC))
     site.engine.history.start(history.RENEWAL, history.NORMAL, "", None)

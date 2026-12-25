@@ -7,13 +7,12 @@
 # listens (then: systemctl restart cisco-clm). A setting of the config page written here
 # is ignored ("cisco-clm check" and "cisco-clm settings" name it): set it on the page.
 #
-# Every other setting is set on the config page and kept in the database: System > CUCM
-# Settings, Renewal Schedule, Let's Encrypt Settings, Email Notifications and Configuration
-# Site Access; the servers, certificates, authorities and DNS accounts have their pages. The first
-# time, with the setup wizard, opened by a one-time code: run
-# "cisco-clm setup-code" as the cisco-clm user (the installer does). No password and no
-# secret file: the config page keeps the passwords in the database too, readable by the
-# cisco-clm user only. "cisco-clm settings" lists every setting and where it comes from.
+# Every other setting is set on the config page and kept in the database: System > Renewal Schedule,
+# Let's Encrypt Settings and Email Notifications; the servers, certificates, authorities and DNS
+# accounts have their pages. No password and no secret file: the config page keeps the passwords in
+# the database too, readable by the cisco-clm user only. "cisco-clm settings" lists every setting and
+# where it comes from. The login, CUCM's settings and the time zone are cisco-apps', the same for
+# every application of the host (Navigation > Cisco Apps Administration).
 
 [database]
 # An absolute path. The database also keeps the passwords and keys set on the config page (the
@@ -28,9 +27,8 @@ listen_socket = "/run/cisco-clm/http.sock"
 # Or, if listen_socket is empty, on this TCP address:
 listen_host = "127.0.0.1"
 listen_port = 8088
-# TCP only: these addresses may tell the service the real client IP (X-Forwarded-For).
+# TCP only: the addresses Apache connects from; the config page refuses every other one.
 trusted_proxies = ["127.0.0.1", "::1"]
-# The config page (HTTPS only: admins type their password there). Every form's origin is
-# checked against it, the setup wizard's first. Apache sends these pages to the service's
+# The config page (HTTPS only). Every form's origin is checked against it. Apache sends these pages to the service's
 # /ui/ path (see deploy/apache/cisco-clm-ssl.conf).
 admin_base_url = "https://svc.example.net/clm"

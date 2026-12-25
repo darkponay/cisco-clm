@@ -41,9 +41,8 @@ from http.cookiejar import CookieJar, DefaultCookiePolicy
 import httpx
 
 from ciscoclm.certinfo import CertInfo, from_pem
-from ciscoclm.cucm.soap import url_host
-from ciscoclm.cucm.uds import basic_auth_header
 from ciscoclm.devices.errors import DeviceAuthError, DeviceError, DeviceUnreachable, DeviceUntrusted
+from ciscoclm.devices.soap import basic_auth_header, url_host
 from ciscoclm.devices.tls import refused
 
 API = "/platformcom/api/v1/certmgr/config"

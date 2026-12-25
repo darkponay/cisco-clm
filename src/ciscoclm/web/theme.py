@@ -1,12 +1,12 @@
 """CUCM's own images on the config page: the contract with cisco-apps.
 
 The config page copies the look of CUCM's administration pages. The images of that look (Cisco logo,
-header and toolbar gradients, toolbar and status icons, the login page's picture, the favicon) are
+header and toolbar gradients, toolbar and status icons, the About page's picture, the favicon) are
 Cisco's and are not part of Cisco CLM. cisco-apps, the host's foundation, fetches them from the CUCM
 publisher's public files (the ones any browser loads on CUCM's login page, without logging in) into
 /var/www/cisco-apps/cucm/, and Apache serves that folder at <web.admin_base_url>/static/cucm/
 (deploy/apache/cisco-clm-ssl.conf). The pages name them there, on this site, as their
-Content-Security-Policy requires (img-src 'self'): base.html, login.html and help.html the favicon,
+Content-Security-Policy requires (img-src 'self'): base.html and help.html the favicon,
 static/cisco-clm.css the others (cucm/<file>, next to the stylesheet). Cisco CLM never serves them.
 
 IMAGES is every image the pages use. Each must be one that cisco-apps provides at the level
@@ -38,7 +38,7 @@ IMAGES: frozenset[str] = frozenset({
     "About24.gif",
     "required.gif",
     "SortAscending16.gif",
-    # ccmadmin's images: the picture of the login page's and About's band.
+    # ccmadmin's images: the picture of About's band.
     "masthead.jpg",
     # CUCM's favicon.
     "favicon.ico",

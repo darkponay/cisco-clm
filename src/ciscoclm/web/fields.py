@@ -24,16 +24,13 @@ from typing import Any
 
 from ciscoclm import config as config_mod
 from ciscoclm.config import Config, ConfigError
-from ciscoclm.cucm import soap
-from ciscoclm.cucm.admins import MAX_NAME, MAX_REFRESH_SECONDS, name_problem
 from ciscoclm.plural import plural
 
-AXL_VERSION_RE = re.compile(r"^[0-9]{1,2}\.[0-9]{1,2}$")
 TEXT_MAX = 255
 LIST_MAX = 100  # names, addresses or prefixes in one list
 MAX_PEM_SHOWN = 2 * config_mod.MAX_PEM
 CR, LF, CRLF = "\r", "\n", "\r\n"
-LIMITS = {"max_name": MAX_NAME, "max_seconds": MAX_REFRESH_SECONDS, "max_days": config_mod.MAX_DAYS_BEFORE,
+LIMITS = {"max_days": config_mod.MAX_DAYS_BEFORE,
           "min_wait": config_mod.MIN_PROPAGATION, "max_wait": config_mod.MAX_PROPAGATION}  # placeholders of the texts
 
 
@@ -58,7 +55,7 @@ class Field:
     label: str
     kind: str  # "text", "int", "lines" (one per line), "words" (spaces, commas or lines), "choice", "bool", "pem";
     # on web/entry.py's pages also "optint" (or nothing), "checks" (several choices), "password" and "secret"
-    note: str  # under the field: what it is ({max_name}, {max_seconds}: LIMITS)
+    note: str  # under the field: what it is ({max_days}...: LIMITS)
     error: str  # when a value is refused (as the note)
     choices: tuple[tuple[str, str], ...] = ()  # (value, as the page names it)
     required: bool = False
@@ -67,39 +64,19 @@ class Field:
 
     @property
     def name(self) -> str:
-        """The form field's name ("cucm.publisher" -> "cucm-publisher")."""
+        """The form field's name ("notify.smtp_host" -> "notify-smtp-host")."""
         return self.key.replace(".", "-").replace("_", "-")
 
 
 YES_NO = (("1", "Yes"), ("0", "No"))
-LIST_RULE = ("One name per line ({max_name} characters at most), without quotation marks, backslashes or control "
-             "characters.")
 CHOOSE = "Choose one of the values offered."
 
 FIELDS: dict[str, Field] = {f.key: f for f in (
-    Field("cucm.publisher", "CUCM Publisher", "text",
-          "The publisher's name (FQDN), as written in its Tomcat certificate, or its IP address. Cisco CLM sends its "
-          "AXL requests there (port 8443).",
-          "Type the publisher's name (FQDN) or IP address, without https://, port or path.",
-          required=True, size=40, placeholder="cucm-pub.example.net"),
-    Field("cucm.api_user", "Cisco CLM AXL Account", "text",
-          "Cisco CLM's CUCM application user, to read who is an administrator (see the README, “CUCM setup”).",
-          "Type the user ID of a CUCM application user ({max_name} characters at most, without quotation marks, "
-          "backslashes, “:” or control characters).",
-          required=True, size=30, placeholder="cisco-clm-api"),
-    Field("cucm.axl_version", "AXL Version", "text",
-          "The AXL schema version: CUCM's (15.0 for CUCM 15) or an older one.",
-          "The AXL version is written like 15.0 or 14.0.", required=True, size=6, placeholder="15.0"),
-    Field("cucm.ca_pem", "CUCM Certificate", "pem",
-          "CUCM's Tomcat certificate (self-signed), or the one of the authority that signed it, in PEM format. "
-          "Empty: the system's authorities.",
-          "Paste one or more certificates in PEM format (-----BEGIN CERTIFICATE----- … -----END "
-          "CERTIFICATE-----)."),
     Field("renewal.enabled", "Daily Renewal", "bool",
           "Every day, Cisco CLM reads every certificate it manages, renews the ones that are due and puts them in "
           "service. No: only the runs you start on these pages.", CHOOSE, YES_NO),
     Field("renewal.time", "Time of Day", "text",
-          "When the daily run starts, in the time zone of Configuration Site Access: a time when services may "
+          "When the daily run starts, in the time zone set on Cisco Apps Administration: a time when services may "
           "restart. A run missed because this server was off is not made up for later in the day.",
           "A time of day like 03:30.", required=True, size=6, placeholder="03:30"),
     Field("renewal.days_before", "Renew Before the End (days)", "int",
@@ -143,19 +120,6 @@ FIELDS: dict[str, Field] = {f.key: f for f in (
     Field("notify.username", "Mail Account", "text",
           "The account Cisco CLM logs in with, or nothing if the mail server takes messages from this server without a "
           "login.", "Type the account's name, or nothing.", size=40),
-    Field("web.timezone", "Time Zone", "text",
-          "The time zone of the times shown on these pages, for example Europe/Paris. Empty: the server's.",
-          "An IANA time zone like Europe/Paris, or nothing.", size=30, placeholder="Europe/Paris"),
-    Field("web.admin_groups", "Administration Groups", "lines",
-          "The CUCM access control groups whose members (application or end users) administer Cisco CLM: one per "
-          "line.",
-          LIST_RULE, size=40),
-    Field("web.admin_users", "Administrator Accounts", "lines",
-          "CUCM accounts that administer Cisco CLM whatever their groups: one per line.",
-          LIST_RULE, size=40),
-    Field("web.admin_refresh_seconds", "Administrator Refresh (seconds)", "int",
-          "The interval between two readings of the administrator list in CUCM (30 to {max_seconds}).",
-          "A number of seconds from 30 to {max_seconds}.", size=6),
 )}
 assert set(FIELDS) == set(config_mod.PAGE_SETTINGS), "every page setting has a field"
 
@@ -168,11 +132,6 @@ def field_text(message: str) -> str:
 def filled(field: Field) -> Field:
     """`field` as a page shows it: its texts with LIMITS filled in."""
     return dataclasses.replace(field, note=field_text(field.note), error=field_text(field.error))
-
-
-def filled_fields() -> dict[str, Field]:
-    """FIELDS as a page shows them (filled())."""
-    return {key: filled(f) for key, f in FIELDS.items()}
 
 
 def shown(cfg: Config, key: str) -> Any:
@@ -243,22 +202,6 @@ def check(field: Field, value: Any, path: Path) -> None:
     """Validate one value as config.py does, with the page's own message (FieldProblem)."""
     if field.required and value in ("", [], None):
         raise FieldProblem(field.key, field_text(field.error))
-    if field.key == "cucm.axl_version" and not AXL_VERSION_RE.fullmatch(str(value)):
-        raise FieldProblem(field.key, field_text(field.error))
-    if field.key == "cucm.api_user" and (name_problem(value) is not None or ":" in value):
-        raise FieldProblem(field.key, field_text(field.error))
-    if field.kind == "lines" and any(name_problem(v) is not None for v in value):
-        bad = next(v for v in value if name_problem(v) is not None)
-        raise FieldProblem(field.key, "“{name}”: {error}".format(name=bad[:MAX_NAME], error=field_text(field.error)))
-    if field.kind == "pem" and value:  # every certificate field (CUCM's)
-        if len(value) > config_mod.MAX_PEM or "-----BEGIN CERTIFICATE-----" not in value:
-            raise FieldProblem(field.key, field_text(field.error))
-        try:
-            soap.tls_context(value)
-        except soap.CucmError:
-            raise FieldProblem(field.key, "This text is not a readable PEM certificate: paste the whole certificate, "
-                                          "the -----BEGIN CERTIFICATE----- and -----END CERTIFICATE----- lines "
-                                          "included.")
     try:
         config_mod.parse({}, path, {field.key: value})
     except ConfigError as exc:
@@ -284,8 +227,6 @@ def whole(path: Path, overrides: Mapping[str, Any]) -> Config:
 
 # Problems of the configuration as a whole, as the pages say them (and the field they concern).
 WHOLE_PROBLEMS = (
-    ("web.admin_groups and web.admin_users are both empty", "web.admin_groups",
-     "The administration groups and accounts are both empty: nobody could log in to the configuration site."),
     ("notify.when needs", "notify.when",
      "To send emails, set the recipients, the sender and the mail server."),
     ("notify.username needs", "notify.security",
@@ -300,15 +241,6 @@ def whole_problem(exc: ConfigError) -> tuple[str | None, str]:
         if fragment in text:
             return key, message
     return None, "The complete configuration is refused ({reason}).".format(reason=text)
-
-
-def startable(cfg: Config) -> str | None:
-    """Why the service could not start normally with `cfg` (the page's message), or None. The
-    same settings as cli.setup_needs (its password is never unset by a page)."""
-    if not cfg.cucm_set:
-        return ("The CUCM publisher and Cisco CLM's AXL account must stay set: without them, Cisco CLM would restart "
-                "in setup mode.")
-    return None
 
 
 def digest(settings: Mapping[str, Any], keys: Iterable[str], extra: object = None) -> str:
