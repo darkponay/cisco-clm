@@ -8,7 +8,7 @@ certificate request, has it signed, installs the certificate, and puts it in ser
   <li><b>Cisco Unified CM</b>, <b>IM and Presence Service</b> and <b>Unity Connection</b>: tomcat, CallManager, cup-xmpp
     and the others, for one server or for the whole cluster (multi-server).</li>
   <li><b>Expressway-C</b> and <b>Expressway-E</b>: the server certificate, and its copy as client certificate.</li>
-  <li><b>Cisco Meeting Server</b>: Call Bridge, Web Bridge, Web Admin and the other services that use one.</li>
+  <li><b>Cisco Meeting Server</b>: the certificate of Call Bridge, Web Bridge 3 and Web Admin.</li>
 </ul>
 
 <h3>Who signs</h3>
@@ -28,13 +28,15 @@ certificate request, has it signed, installs the certificate, and puts it in ser
   <li>The servers that connect to this one learn its authority first (<a href="{{ help_url }}/trusted-authorities">Trusted
     Authorities</a>).</li>
   <li>The certificate is installed, the services that use it restart if the certificate's page says so, and Cisco CLM reads
-    it back: a renewal succeeds only once the server presents the new certificate.</li>
+    the result on the server. For tomcat and an Expressway, the server must present the new certificate.</li>
 </ol>
 <p>A step that fails stops the renewal of that certificate only; the one in use stays. The next run starts again from where
 it can: a certificate already signed is installed, not asked for twice.</p>
 
 <h3>To begin</h3>
 <ol>
+  <li>System > <a href="{{ help_url }}/renewal-schedule">Renewal Schedule</a>: set Daily Renewal to No until your tests are
+    done. It is on from the start, and restarts services at night.</li>
   <li>System > <a href="{{ help_url }}/lets-encrypt-settings">Let's Encrypt Settings</a>: accept its agreement. Certificates >
     <a href="{{ help_url }}/dns-accounts">DNS Account</a>: add the account of your domains. (Or add a certificate
     authority of your own.)</li>
@@ -42,6 +44,7 @@ it can: a certificate already signed is installed, not asked for twice.</p>
   <li>Certificates > <a href="{{ help_url }}/certificates">Certificate</a>: add each certificate, then Check, then Test
     Renewal.</li>
   <li>System > <a href="{{ help_url }}/email-notifications">Email Notifications</a>: be told of what fails.</li>
+  <li>Renew a first certificate with Renew Now, in a quiet hour. Then set Daily Renewal to Yes.</li>
 </ol>
 
 <h3>How the pages work</h3>
@@ -67,4 +70,5 @@ Cisco Apps Administration too.</p>
   <li><a href="{{ help_url }}/runs">Run History</a></li>
   <li><a href="{{ help_url }}/login">Login and Sessions</a></li>
   <li><a href="{{ help_url }}/about">About Page</a></li>
+  <li><a href="{{ help_url }}/troubleshooting">Troubleshooting</a></li>
 </ul>

@@ -167,12 +167,13 @@ def test_contents_lists_every_topic_by_menu_in_its_own_window(web):  # noqa: F81
     assert "<h1>Cisco CLM Administration Online Help</h1>" in page
     assert '<nav class="menubar"' not in page and "<script" not in response.text  # a window of its own
     toc = page[page.index('<nav class="help-toc"'):page.index("</nav>")]
-    # CUCM's order: About this Guide, the overview, then one part per menu.
+    # CUCM's order: About this Guide, the overview, then one part per menu. Last, Troubleshooting.
     sections = [s.title for s in SECTIONS]
     assert sections == ["About this Guide", "Cisco CLM Administration Overview", "System Menu", "Servers Menu",
-                        "Certificates Menu", "Runs Menu"]
+                        "Certificates Menu", "Runs Menu", "Troubleshooting"]
     assert (toc.index("About this Guide") < toc.index("Cisco CLM Administration Overview") < toc.index("System Menu")
-            < toc.index("Servers Menu") < toc.index("Certificates Menu") < toc.index("Runs Menu"))
+            < toc.index("Servers Menu") < toc.index("Certificates Menu") < toc.index("Runs Menu")
+            < toc.index(">Troubleshooting<"))
     for topic in TOPICS.values():
         assert f'<a href="{BASE}/help/{topic.id}">{topic.title}</a>' in page, topic.id
     assert [t.id for t in SECTIONS[2].topics] == [

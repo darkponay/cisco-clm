@@ -1,0 +1,78 @@
+<h2>Troubleshooting</h2>
+<p>When something is wrong, begin with Certificates > Certificate: the Status column says what. Then open Runs >
+<a href="{{ help_url }}/runs">Run History</a> and the last run that is not "Successful": Results says how it ended for each
+certificate, and Everything It Did says where it stopped.</p>
+
+<h3>Certificates</h3>
+<dl>
+  <dt>"Expires in ... days: its renewal is late"</dt>
+  <dd>The renewals of the last days failed, or none was started. Read the last runs. If there is none, look at Daily Renewal
+    on <a href="{{ help_url }}/renewal-schedule">Renewal Schedule</a>.</dd>
+  <dt>"Installed, not in service: a restart is needed"</dt>
+  <dd>The server has the new certificate, and its services still use the old one. The certificate's page has Put in Service
+    set to No, or a restart failed. Restart the services named in the run, or set Put in Service to Yes: the next daily
+    renewal restarts them.</dd>
+  <dt>"Not readable: ...", or "Last check failed: ..."</dt>
+  <dd>Cisco CLM could not read the certificate, and never renews one it cannot read. The text says why: often the server's
+    address, account or identity. Correct it on <a href="{{ help_url }}/servers">Server</a>, then click Check.</dd>
+</dl>
+
+<h3>Servers</h3>
+<dl>
+  <dt>"... refuses the account ... or its password"</dt>
+  <dd>The password is wrong or changed, the account is locked, or it has not the rights. Cisco CLM does not try again in the
+    same run, so as not to lock the account. Log in to the server by hand, correct the server's page, then click Test
+    Connection.</dd>
+  <dt>"... restarts only through Cisco Unified Serviceability"</dt>
+  <dd>The restart of CallManager, TVS, CAPF and other services needs a second account: set the Application Administrator on
+    the server's page.</dd>
+  <dt>"... presents a TLS certificate that does not match the one set for it", "... that is not trusted", or "... presents
+    another SSH host key"</dt>
+  <dd>The server was reinstalled, its certificate was changed without Cisco CLM, or another machine answers at this address.
+    Nothing was sent. Find out why. Then read the new identity on the <a href="{{ help_url }}/servers">server's page</a>,
+    compare it with the server's own, and save.</dd>
+  <dt>"Cannot connect to ...", or "No answer from ..."</dt>
+  <dd>The server is stopped, its address is wrong, or a firewall is between.</dd>
+</dl>
+
+<h3>Let's Encrypt and the DNS</h3>
+<dl>
+  <dt>"The CAA records of ... do not let this Let's Encrypt account issue for ..."</dt>
+  <dd>The domain names the accounts that may sign, and this one is not among them. Add the record given in the message to the
+    domain, next to the others. Then click Check Account and CAA Records on
+    <a href="{{ help_url }}/lets-encrypt-settings">Let's Encrypt Settings</a>.</dd>
+  <dt>"Let's Encrypt signs at most 5 certificates a week for the same names"</dt>
+  <dd>This is its limit. The message says when Cisco CLM may ask again. Test Renewal still works.</dd>
+  <dt>"The DNS servers Cisco CLM asks answer for ... themselves, with internal name servers"</dt>
+  <dd>Your internal DNS holds the same domain as the Internet's. Set public DNS servers on
+    <a href="{{ help_url }}/lets-encrypt-settings">Let's Encrypt Settings</a>.</dd>
+  <dt>"No DNS account holds ...", or "... refuses the account's key"</dt>
+  <dd>No account writes in this domain, or its key is wrong or has not the rights. Correct it on
+    <a href="{{ help_url }}/dns-accounts">DNS Account</a>, then click Test.</dd>
+  <dt>"... has not reached all the name servers of its zone after ... minutes"</dt>
+  <dd>The DNS provider is slow: raise DNS Propagation on
+    <a href="{{ help_url }}/lets-encrypt-settings">Let's Encrypt Settings</a>.</dd>
+</dl>
+
+<h3>Pages and emails</h3>
+<dl>
+  <dt>A run is in progress already</dt>
+  <dd>One run at a time. The page shown is the one in progress: start yours once it has ended.</dd>
+  <dt>"No email sent: ..."</dt>
+  <dd>The mail server refused the account or the message. Correct
+    <a href="{{ help_url }}/email-notifications">Email Notifications</a>, then click Send a Test Message.</dd>
+  <dt>"The common login of this server does not answer"</dt>
+  <dd>Nobody can log in, in any application. The certificates are renewed all the same. It is repaired on the server.</dd>
+</dl>
+
+<h3>What needs the server</h3>
+<p>What needs the server itself (its commands, its logs, an installation that fails), and the other messages, are in
+<code>docs/troubleshoot.md</code>, in the repository of Cisco CLM (<code>https://github.com/darkponay/cisco-clm</code>).</p>
+
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="{{ help_url }}/runs">Run History</a></li>
+  <li><a href="{{ help_url }}/certificates">Certificate</a></li>
+  <li><a href="{{ help_url }}/servers">Server</a></li>
+  <li><a href="{{ apps_help }}/login">Login and Sessions</a>, in Cisco Apps' help: refused passwords</li>
+</ul>

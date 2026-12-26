@@ -1,8 +1,7 @@
 """CUCM's Status box after an action that worked: its standard first line ("Add successful",
 "Update successful"), then what Cisco CLM has to say about it, each on a line of its own.
 
-CUCM's own lines after an add and an update are known (the owner's ccmadmin); the one after a
-delete is not: "Delete successful" is Cisco CLM's, worded as CUCM's two.
+The first lines, and the one after a delete ("Delete successful"), are CUCM's own, word for word.
 """
 
 from __future__ import annotations

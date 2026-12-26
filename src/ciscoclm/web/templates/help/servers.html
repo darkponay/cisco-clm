@@ -22,7 +22,8 @@ Meeting Server. It cannot be changed later.</p>
 password is never sent elsewhere.</p>
 
 <h3>Server Identity</h3>
-<p>Cisco CLM sends a password only to the server it knows:</p>
+<p>Cisco CLM sends a password only to the server it knows. Set its identity first and type the password last: the two
+buttons below show the page again with the password fields empty.</p>
 <dl>
   <dt>Server Certificate</dt>
   <dd>Needed when the certificate the server presents now was not signed by a public authority. Use the Certificate Presented
@@ -34,9 +35,9 @@ password is never sent elsewhere.</p>
 </dl>
 
 <h3>Test Connection</h3>
-<p>Logs in to the server with what is saved, in each way a renewal will, and changes nothing. A refused password stops the
-test at once, so as not to lock the account. The command line of a CUCM server may take a minute or two: the page follows
-the test and shows its result.</p>
+<p>Logs in to the server with what is saved, and changes nothing. A refused password stops the test at once, so as not to
+lock the account. The Application Administrator is not tried here: its password is used at the first restart that needs it.
+The command line of a CUCM server may take a minute or two: the page follows the test and shows its result.</p>
 
 <h3>Related Topics</h3>
 <ul>

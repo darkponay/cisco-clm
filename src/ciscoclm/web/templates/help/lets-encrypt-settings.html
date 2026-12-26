@@ -7,7 +7,8 @@ authority: browsers, phones and other companies' servers trust it already. The p
 <dl>
   <dt>Let's Encrypt Service</dt>
   <dd>Production, or the test service: with that one, Cisco CLM goes through every step but installs nothing, because nobody
-    trusts what it signs. A certificate's Test Renewal always uses the test service.</dd>
+    trusts what it signs. Choose Production again after the tests: until then, no certificate of Let's Encrypt is renewed. A
+    certificate's Test Renewal uses the service chosen here; with Production, it stops before the signature.</dd>
   <dt>Subscriber Agreement Accepted</dt>
   <dd>Let's Encrypt's agreement (the page links to it). Cisco CLM asks nothing of Let's Encrypt before you accept it.</dd>
   <dt>Contact Address</dt>
