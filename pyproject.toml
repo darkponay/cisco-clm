@@ -3,13 +3,13 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "cisco-clm"
+name = "voice-clm"
 version = "0.3.0"
-description = "Cisco Certificate Lifecycle Manager: keeps the certificates of Cisco Unified Communications servers valid"
+description = "Certificate Lifecycle Manager: keeps the certificates of Cisco Unified Communications servers valid"
 readme = "README.md"
 requires-python = ">=3.11"
-# And cisco-apps' library, ciscoapps_client, not listed here: it is on no package index, so that pip must never
-# look for it there. deploy/install.sh installs it from the host's cisco-apps, a test environment from its clone.
+# And voice-apps' library, voiceapps_client, not listed here: it is on no package index, so that pip must never
+# look for it there. deploy/install.sh installs it from the host's voice-apps, a test environment from its clone.
 dependencies = [
     "httpx>=0.28,<1",
     "defusedxml>=0.7.1",
@@ -26,14 +26,14 @@ dependencies = [
 test = ["pytest>=8"]
 
 [project.scripts]
-cisco-clm = "ciscoclm.cli:main"
+voice-clm = "voiceclm.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-"ciscoclm" = ["anchors/*.pem"]
-"ciscoclm.web" = ["templates/*.html", "templates/help/*.html"]
+"voiceclm" = ["anchors/*.pem"]
+"voiceclm.web" = ["templates/*.html", "templates/help/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

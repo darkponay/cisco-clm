@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from ciscoclm import config
+from voiceclm import config
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "config.example.toml"
 
@@ -14,8 +14,8 @@ def test_example_config_loads():
     assert cfg.notes == ()
     assert set(cfg.origins.values()) == {"default"}
     assert cfg.web.admin_base_url == "https://svc.example.net/clm"
-    assert cfg.web.listen_socket == "/run/cisco-clm/http.sock" and cfg.web.listen_port == 8088
-    assert str(cfg.database.path).replace("\\", "/") == "/var/lib/cisco-clm/cisco-clm.db"
+    assert cfg.web.listen_socket == "/run/voice-clm/http.sock" and cfg.web.listen_port == 8088
+    assert str(cfg.database.path).replace("\\", "/") == "/var/lib/voice-clm/voice-clm.db"
 
 
 def _load(tmp_path, text="", settings=None):
@@ -66,7 +66,7 @@ def test_host_names_are_checked(tmp_path):
 def test_an_ipv6_server_is_bracketed_in_a_url_and_a_password_is_latin1_when_possible():
     import base64
 
-    from ciscoclm.devices.soap import basic_auth_header, url_host
+    from voiceclm.devices.soap import basic_auth_header, url_host
 
     assert url_host("fd00::10") == "[fd00::10]" and url_host("cucm.example.net") == "cucm.example.net"
     assert base64.b64decode(basic_auth_header("léa", "été")[6:]) == "léa:été".encode("iso-8859-1")
@@ -74,13 +74,13 @@ def test_an_ipv6_server_is_bracketed_in_a_url_and_a_password_is_latin1_when_poss
 
 
 def test_web_checks(tmp_path):
-    cfg = _load(tmp_path, '[web]\nlisten_socket = "/run/cisco-clm/http.sock"\n')
-    assert cfg.web.listen_socket == "/run/cisco-clm/http.sock"
+    cfg = _load(tmp_path, '[web]\nlisten_socket = "/run/voice-clm/http.sock"\n')
+    assert cfg.web.listen_socket == "/run/voice-clm/http.sock"
     with pytest.raises(config.ConfigError, match="absolute path"):
         _load(tmp_path, '[web]\nlisten_socket = "http.sock"\n')
 
 
-def test_what_cisco_apps_sets_now_is_ignored_in_the_file_and_said(tmp_path):
+def test_what_voice_apps_sets_now_is_ignored_in_the_file_and_said(tmp_path):
     """The settings of version 0.1 that every application shares now: the file does not stop the service."""
     cfg = _load(tmp_path, """[cucm]
 publisher = "bad:8443"
@@ -92,7 +92,7 @@ timezone = "Mars/Olympus"
 admin_users = ["bjones"]
 """)
     assert cfg.timezone == "" and cfg.web.admin_base_url == "https://svc.example.net/clm"
-    where = "set on Cisco Apps Administration, for every application of this server"
+    where = "set on Voice Apps Administration, for every application of this server"
     assert len(cfg.notes) == 3 and all(where in note and "Remove it from config.toml." in note for note in cfg.notes)
     assert any("[cucm] section: ignored" in note for note in cfg.notes)
     assert any("web.timezone = " in note for note in cfg.notes) and any("web.admin_users = " in note for note in cfg.notes)
@@ -105,10 +105,10 @@ admin_users = ["bjones"]
 
 # A bootstrap file as the installer writes it on a real host (every page setting is in its database).
 INSTALLED = """[database]
-path = "/var/lib/cisco-clm/cisco-clm.db"
+path = "/var/lib/voice-clm/voice-clm.db"
 
 [web]
-listen_socket = "/run/cisco-clm/http.sock"
+listen_socket = "/run/voice-clm/http.sock"
 listen_host = "127.0.0.1"
 listen_port = 8088
 trusted_proxies = ["127.0.0.1", "::1"]
@@ -133,9 +133,9 @@ def test_the_installers_bootstrap_file_loads_with_no_note(tmp_path):
     path.write_text(INSTALLED, encoding="utf-8")
     cfg = config.load(path)
     assert cfg.notes == () and set(cfg.origins.values()) == {"default"}
-    assert cfg.web.listen_socket == "/run/cisco-clm/http.sock"
+    assert cfg.web.listen_socket == "/run/voice-clm/http.sock"
     assert cfg.web.admin_base_url == "https://svc.example.net/clm"
-    assert str(cfg.database.path).replace("\\", "/") == "/var/lib/cisco-clm/cisco-clm.db"
+    assert str(cfg.database.path).replace("\\", "/") == "/var/lib/voice-clm/voice-clm.db"
     settings = {"renewal.time": "22:05", "notify.smtp_host": "mail.example.net"}
     cfg = config.load(path, settings)
     assert cfg.notes == () and cfg.notify.smtp_host == "mail.example.net"

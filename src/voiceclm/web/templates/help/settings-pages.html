@@ -1,0 +1,38 @@
+<h2>How the Settings Pages Work</h2>
+<p>The settings pages of the System menu (<a href="{{ help_url }}/renewal-schedule">Renewal Schedule</a>,
+<a href="{{ help_url }}/lets-encrypt-settings">Let's Encrypt Settings</a>,
+<a href="{{ help_url }}/email-notifications">Email Notifications</a>) work the same way:</p>
+<ul>
+  <li>The Suggested Value column gives CLM's own value of a setting. A click on an underlined name opens its
+    description in this help.</li>
+  <li>What you save applies to the next run, without a restart.</li>
+</ul>
+
+<h3>Buttons</h3>
+<dl>
+  <dt>Save</dt>
+  <dd>Checks the values together, and keeps them. A value that cannot work is not saved, and the page says why. If another
+    administrator saved the page meanwhile, nothing is saved and the page shows their values.</dd>
+  <dt>Set to Default</dt>
+  <dd>Puts the suggested values on the page. What has none stays as it is: the addresses, the accounts, the DNS servers, Let's
+    Encrypt's agreement. Nothing is saved before Save.</dd>
+  <dt>Saved Settings That Cannot Be Used</dt>
+  <dd>Only when the page's settings in the database are not valid: the fields then show the values in use, and this list
+    the saved ones. Save replaces them with the values that the fields show.</dd>
+</dl>
+
+<h3>Settings that are not here</h3>
+<ul>
+  <li>The connection to CUCM, the administrators and the time zone are the same for every application of this server. They
+    are set once, on <b>Voice Apps Administration</b>: choose it in Navigation, then Go (see its
+    <a href="{{ apps_help }}/cucm-settings">CUCM Settings</a> and
+    <a href="{{ apps_help }}/administrators">Administrators</a>).</li>
+  <li>The accounts that install certificates are each server's own: see <a href="{{ help_url }}/servers">Server</a>.</li>
+  <li>Only the technical settings (the database's path, where CLM listens, this site's own address) are
+    in <code>/etc/voice-clm/config.toml</code>.</li>
+</ul>
+
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="{{ help_url }}/login">Login and Sessions</a></li>
+</ul>

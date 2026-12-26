@@ -1,0 +1,18 @@
+<h2>Email Notifications</h2>
+<p>System > Email Notifications sets when CLM sends an email after a run, to whom, and through which mail server. The
+buttons Save and Set to Default are described in <a href="{{ help_url }}/settings-pages">How the Settings Pages Work</a>.</p>
+{%- import "voiceapps/fields.html" as kit with context %}
+{%- for legend, fields, _parameters in settings.notify.groups %}
+
+<h3>{{ legend }}</h3>
+{{ kit.descriptions(fields) }}
+{%- endfor %}
+
+<h3>Send a Test Message</h3>
+<p>Sends a message with the settings saved. That the mail server took it does not prove that it arrived: look for it.</p>
+
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="{{ help_url }}/runs">Run History</a></li>
+  <li><a href="{{ help_url }}/renewal-schedule">Renewal Schedule</a></li>
+</ul>

@@ -1,55 +1,55 @@
 """The config page (administrators only): the host's common login, CSRF, the header, the menus. What every application does
-alike (who may see a page, Logout, the inactivity box) is tested with the library, in cisco-apps; here, that Cisco CLM uses
+alike (who may see a page, Logout, the inactivity box) is tested with the library, in voice-apps; here, that CLM uses
 it."""
 
 import dataclasses
 import re
 
 import pytest
-from ciscoapps_client import COOKIE
-from ciscoapps_client.pages import FORM_SIZE, VIOLATION
-from ciscoapps_client.reading import Page, read
-from ciscoapps_client.testing import APPS, PUBLISHER, FakeCiscoApps
 from starlette.testclient import TestClient
+from voiceapps_client import COOKIE
+from voiceapps_client.pages import FORM_SIZE, VIOLATION
+from voiceapps_client.reading import Page, read
+from voiceapps_client.testing import APPS, PUBLISHER, FakeVoiceApps
 
-from ciscoclm import config
-from ciscoclm.certinfo import from_pem
-from ciscoclm.history import CHECK, NORMAL
-from ciscoclm.inventory import Authority, DnsAccount, Inventory, Server
-from ciscoclm.server import State, create_app
-from ciscoclm.store import Store
-from ciscoclm.web.certificates import new_certificate
-from ciscoclm.web.views import AdminViews
 from tests.fakenet import authority
 from tests.test_cli import EXAMPLE
+from voiceclm import config
+from voiceclm.certinfo import from_pem
+from voiceclm.history import CHECK, NORMAL
+from voiceclm.inventory import Authority, DnsAccount, Inventory, Server
+from voiceclm.server import State, create_app
+from voiceclm.store import Store
+from voiceclm.web.certificates import new_certificate
+from voiceclm.web.views import AdminViews
 
 SITE = "https://testserver"
 BASE = f"{SITE}/ui"
 ORIGIN = {"Origin": SITE}
-LOGIN = f"{SITE}/?app=cisco-clm"  # the host's login page, Cisco CLM chosen
+LOGIN = f"{SITE}/?app=voice-clm"  # the host's login page, CLM chosen
 
 
 def make_state(tmp_path, socket=True, fake=None, **more):
-    """Cisco CLM's state, from the example file: its database in `tmp_path`, listening on the socket (Apache's way in) or on
+    """CLM's state, from the example file: its database in `tmp_path`, listening on the socket (Apache's way in) or on
     TCP; its config page at BASE."""
     cfg = config.load(EXAMPLE)
     cfg = dataclasses.replace(cfg, web=dataclasses.replace(
-        cfg.web, listen_socket="/run/cisco-clm/http.sock" if socket else "", admin_base_url=BASE))
-    fake = fake or FakeCiscoApps("cisco-clm")
+        cfg.web, listen_socket="/run/voice-clm/http.sock" if socket else "", admin_base_url=BASE))
+    fake = fake or FakeVoiceApps("voice-clm")
     return State(cfg, store=more.pop("store", None) or Store(tmp_path / "db"), apps=fake.client(), **more)
 
 
 def browser(app, fake):
     """A browser behind Apache's HTTPS site; login() gives it a session of `fake`."""
-    client = TestClient(app, base_url=SITE, headers={"X-Cisco-Clm-Https": "1"}, follow_redirects=False)
+    client = TestClient(app, base_url=SITE, headers={"X-Voice-Clm-Https": "1"}, follow_redirects=False)
     client.fake = fake
     return client
 
 
 @pytest.fixture
 def web(tmp_path):
-    """(the browser, the state, the stand-in for cisco-apps, the views)"""
-    fake = FakeCiscoApps("cisco-clm")
+    """(the browser, the state, the stand-in for voice-apps, the views)"""
+    fake = FakeVoiceApps("voice-clm")
     state = make_state(tmp_path, fake=fake)
     admin = AdminViews(state)
     yield browser(create_app(state, run_jobs=False, admin=admin), fake), state, fake, admin
@@ -57,7 +57,7 @@ def web(tmp_path):
 
 
 def login(client, user="bjones", name="Bob Jones", **more):
-    """Somebody logs in on the host's login page, and lands on Cisco CLM's home page."""
+    """Somebody logs in on the host's login page, and lands on CLM's home page."""
     if COOKIE in client.cookies:
         client.cookies.delete(COOKIE)
     client.cookies.set(COOKIE, client.fake.log_in(user, name, **more), domain="testserver.local", path="/")
@@ -105,13 +105,13 @@ def test_plain_http_is_refused(web):
     client, *_ = web
     login(client)
     for path in ("/ui/", "/ui/about", "/ui/go?to=servers", "/ui/session"):
-        assert client.get(path, headers={"X-Cisco-Clm-Https": ""}).status_code == 403, path
+        assert client.get(path, headers={"X-Voice-Clm-Https": ""}).status_code == 403, path
 
 
 def test_https_header_is_trusted_only_from_the_socket_or_a_proxy(tmp_path):
     state = make_state(tmp_path, socket=False)
     app = create_app(state, run_jobs=False, admin=AdminViews(state))
-    headers = {"X-Cisco-Clm-Https": "1"}
+    headers = {"X-Voice-Clm-Https": "1"}
     outsider = TestClient(app, base_url=SITE, client=("192.0.2.9", 5000), follow_redirects=False)
     assert outsider.get("/ui/about", headers=headers).status_code == 403
     proxy = TestClient(app, base_url=SITE, client=("127.0.0.1", 5000), follow_redirects=False)
@@ -130,7 +130,7 @@ def test_the_login_is_the_hosts(web):
     assert home.status_code == 200 and read(home).root.first(class_="cuesHeaderTextBold").text == "bjones"
     assert "frame-ancestors 'none'" in home.headers["content-security-policy"]
     assert home.headers["cache-control"] == "no-store"
-    # No page asks for a password of CUCM, and nothing of the login is Cisco CLM's.
+    # No page asks for a password of CUCM, and nothing of the login is CLM's.
     assert 'type="password"' not in home.text and client.post("/ui/login", headers=ORIGIN).status_code == 405
     # Logged out in another application of the host: here too, at the next click.
     fake.logins.clear()
@@ -144,7 +144,7 @@ def test_an_administrator_no_more_loses_access_at_the_next_click(web):
     assert client.get("/ui/servers").headers["location"] == f"{LOGIN}&ended=1"
 
 
-def test_while_cisco_apps_does_not_answer_the_pages_say_so(web):
+def test_while_voice_apps_does_not_answer_the_pages_say_so(web):
     client, _, fake, _ = web
     login(client)
     fake.down = True
@@ -239,15 +239,15 @@ def test_a_failure_shows_a_page_without_its_details(web, monkeypatch):
 # ----- the header, the menus, the files ---------------------------------------------------------
 
 
-def test_the_header_names_cisco_clm_and_its_menu_leads_to_the_other_applications(web):
-    """The applications of the host, Cisco Apps Administration, then CUCM's; "Go" asks cisco-apps."""
+def test_the_header_names_voice_clm_and_its_menu_leads_to_the_other_applications(web):
+    """The applications of the host, Voice Apps Administration, then CUCM's; "Go" asks voice-apps."""
     client, *_ = web
     home = login(client)
     page = read(home).root
-    assert "Cisco Certificate Lifecycle Manager For Cisco Unified Communications Solutions" in page.text
+    assert "Certificate Lifecycle Manager For Cisco Unified Communications Solutions" in page.text
     menu = page.first("select", id="appNav")
     assert [(o.attrs["value"], o.text) for o in menu.all("option")] == [(a["key"], a["name"]) for a in APPS]
-    assert menu.first("option", selected=True).attrs["value"] == "cisco-clm"
+    assert menu.first("option", selected=True).attrs["value"] == "voice-clm"
     # Browsers check the menu's form redirect against form-action: CUCM's origin, and only it, is allowed.
     assert f"form-action 'self' https://{PUBLISHER}:8443;" in home.headers["content-security-policy"]
 
@@ -317,7 +317,7 @@ def test_the_pages_have_no_inline_style_and_no_inline_script(web):
 
 
 def test_the_pages_work_without_cucms_images(web):
-    """They are Cisco Apps': Apache serves them (deploy/apache), Cisco CLM has none."""
+    """They are Voice Apps': Apache serves them (deploy/apache), CLM has none."""
     client, *_ = web
     assert client.get("/ui/static/cucm/Save24.gif").status_code == 404
 
@@ -334,7 +334,7 @@ def test_the_inactivity_box_is_on_every_page(web):
     assert kept.json()["idle_left"] == 1800 and session.uses == uses + 1
 
 
-def test_times_are_shown_in_the_time_zone_of_cisco_apps(web):
+def test_times_are_shown_in_the_time_zone_of_voice_apps(web):
     client, state, fake, _ = web
     login(client)
     Inventory(state.store).save_server(Server("cucm-pub", "cucm", "cucm-pub.example.net", "admin"), "bjones", {})
@@ -352,12 +352,14 @@ def test_far_dates_never_break_a_page(web):
     assert admin.when(never) == never  # shown as stored, no 500
 
 
-def test_the_pages_carry_cisco_clms_names_only(web):
+def test_the_pages_carry_voice_clms_names_only(web):
     """Outside "Navigation", no page names another application, its paths or its marker."""
     client, state, *_ = web
     for path, response in every_page(client, state):
         text = re.sub(r'<select id="appNav".*?</select>', "", response.text, flags=re.S)
-        for old in ("Cisco PDM", "Phone Directories", "cisco-pdm", "/pdm", "Pdm-Https", "Cisco UMB", "cisco-umb",
-                    "/umb", "Umb-Https", "Stalwart", "voicemail", "Cisco PRC", "cisco-prc", "/prc", "Phone Remote Control",
-                    "Cisco STM", "/stm"):
-            assert old not in text, (path, old)
+        for other in ("Phone Directories", "voice-pdm", "/pdm", "Pdm-Https", "Unified Messaging Bridge", "voice-umb",
+                      "/umb", "Umb-Https", "Stalwart", "voicemail", "Phone Remote Control", "voice-prc", "/prc",
+                      "Prc-Https", "SIP Trunk Manager", "voice-stm", "/stm", "Stm-Https"):
+            assert other not in text, (path, other)
+        # Whole words: three letters may be in a token or a certificate by chance.
+        assert not re.search(r"\b(PDM|UMB|PRC|STM)\b", text), path

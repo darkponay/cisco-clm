@@ -17,11 +17,11 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
-from ciscoclm.certinfo import CertInfo, describe, from_pem
-from ciscoclm.devices import vos, vos_services
-from ciscoclm.devices.errors import DeviceAuthError, DeviceError, DeviceUnreachable, DeviceUntrusted
-from ciscoclm.devices.vos import VosClient, keystore_filename, served_certificate
-from ciscoclm.devices.vos_services import VosShell, parse_states, restart_feature_service, service_name
+from voiceclm.certinfo import CertInfo, describe, from_pem
+from voiceclm.devices import vos, vos_services
+from voiceclm.devices.errors import DeviceAuthError, DeviceError, DeviceUnreachable, DeviceUntrusted
+from voiceclm.devices.vos import VosClient, keystore_filename, served_certificate
+from voiceclm.devices.vos_services import VosShell, parse_states, restart_feature_service, service_name
 
 HOST = "cucm-pub.example.net"
 PASSWORD = "Pa55-word"
@@ -201,12 +201,12 @@ def test_a_trust_store_that_cannot_be_read_is_never_empty(answer):
 
 def test_upload_trust():
     server = Server(httpx.Response(201, json={"messages": ["done"]}))
-    ask(server, "upload_trust", ["tomcat", "CallManager"], [ROOT, ISSUING], "Cisco CLM")
+    ask(server, "upload_trust", ["tomcat", "CallManager"], [ROOT, ISSUING], "CLM")
     assert server.seen == [("POST", "/platformcom/api/v1/certmgr/config/trust/certificates")]
     assert server.body() == {"service": ["tomcat", "CallManager"], "certificates": [ROOT, ISSUING],
-                             "description": "Cisco CLM"}
+                             "description": "CLM"}
     nothing = Server()
-    ask(nothing, "upload_trust", ["tomcat"], [], "Cisco CLM")
+    ask(nothing, "upload_trust", ["tomcat"], [], "CLM")
     assert nothing.requests == []
 
 

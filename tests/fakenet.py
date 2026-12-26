@@ -13,13 +13,13 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
-from ciscoclm import ca, pki, trust
-from ciscoclm.acme import AcmeError
-from ciscoclm.certinfo import CertInfo, from_pem
-from ciscoclm.devices.errors import DeviceAuthError, DeviceError
-from ciscoclm.dns.lookup import Caa
-from ciscoclm.inventory import Certificate, DnsAccount, Inventory, Server
-from ciscoclm.store import Store
+from voiceclm import ca, pki, trust
+from voiceclm.acme import AcmeError
+from voiceclm.certinfo import CertInfo, from_pem
+from voiceclm.devices.errors import DeviceAuthError, DeviceError
+from voiceclm.dns.lookup import Caa
+from voiceclm.inventory import Certificate, DnsAccount, Inventory, Server
+from voiceclm.store import Store
 
 ACCOUNT = "https://acme-v02.api.letsencrypt.org/acme/acct/1"
 

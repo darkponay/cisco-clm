@@ -1,0 +1,42 @@
+[Unit]
+Description=CLM (Certificate Lifecycle Manager)
+# voice-apps: the login. CLM starts, and renews the certificates, without it.
+After=network-online.target voice-apps.service
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=voice-clm
+Group=voice-clm
+ExecStart=/opt/voice-clm/venv/bin/voice-clm --config /etc/voice-clm/config.toml serve
+Restart=on-failure
+RestartSec=5
+# Stopping waits for nothing: a run cut short is marked so, and the next one goes on from there.
+TimeoutStopSec=30
+UMask=0027
+
+# /run/voice-clm: the Unix socket Apache connects to (web.listen_socket).
+# Only the voice-clm group (which www-data joins) can reach it.
+RuntimeDirectory=voice-clm
+RuntimeDirectoryMode=0750
+# /var/lib/voice-clm: the database (database.path).
+StateDirectory=voice-clm
+StateDirectoryMode=0700
+# Passwords are set on the config page and kept in the database (0600): no secret file.
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

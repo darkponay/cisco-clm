@@ -1,5 +1,5 @@
-"""The command line: cisco-clm settings (every setting and where it comes from, never a password), cisco-clm check (the
-common login and the database), and the service's start. ("cisco-clm certificates": test_status.py.)"""
+"""The command line: voice-clm settings (every setting and where it comes from, never a password), voice-clm check (the
+common login and the database), and the service's start. ("voice-clm certificates": test_status.py.)"""
 
 import argparse
 import asyncio
@@ -11,12 +11,12 @@ from pathlib import Path
 
 import pytest
 import uvicorn
-from ciscoapps_client.testing import PUBLISHER, FakeCiscoApps
+from voiceapps_client.testing import PUBLISHER, FakeVoiceApps
 
-from ciscoclm import cli, config
-from ciscoclm import server as server_module
-from ciscoclm.config import BOOTSTRAP, PAGE_SETTINGS
-from ciscoclm.store import Store
+from voiceclm import cli, config
+from voiceclm import server as server_module
+from voiceclm.config import BOOTSTRAP, PAGE_SETTINGS
+from voiceclm.store import Store
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "config.example.toml"
 URL = "https://svc.example.test/clm"
@@ -24,11 +24,11 @@ MAIL_SECRET = "Mail-Secret-4f9a!"
 
 
 class FakeContext(cli.Context):
-    """The commands' context, with a stand-in for cisco-apps (`fake`)."""
+    """The commands' context, with a stand-in for voice-apps (`fake`)."""
 
     def __init__(self, cfg, fake=None):
         super().__init__(cfg)
-        self.fake = fake or FakeCiscoApps("cisco-clm")
+        self.fake = fake or FakeVoiceApps("voice-clm")
         self._apps = self.fake.client()
 
 
@@ -51,7 +51,7 @@ def run(func, cfg, ctx, **kw):
 def config_file(tmp_path, extra=""):
     path = tmp_path / "config.toml"
     path.write_text(f"""[database]
-path = "{(tmp_path / 'cisco-clm.db').as_posix()}"
+path = "{(tmp_path / 'voice-clm.db').as_posix()}"
 [web]
 listen_socket = ""
 admin_base_url = "{URL}"
@@ -61,7 +61,7 @@ admin_base_url = "{URL}"
 
 @contextlib.contextmanager
 def db(tmp_path):
-    store = Store(tmp_path / "cisco-clm.db")
+    store = Store(tmp_path / "voice-clm.db")
     try:
         yield store
     finally:
@@ -84,18 +84,18 @@ def test_main_reports_config_errors(tmp_path, capsys):
 def test_the_commands_are_the_ones_the_help_lists():
     parser = cli._parser()
     for name, func in (("settings", cli.cmd_settings), ("check", cli.cmd_check), ("certificates", cli.cmd_certificates)):
-        assert f"cisco-clm {name}" in cli.__doc__ and parser.parse_args([name]).func is func
-    for gone in ("setup-code", "admins"):  # the login, the setup and the administrators are cisco-apps'
+        assert f"voice-clm {name}" in cli.__doc__ and parser.parse_args([name]).func is func
+    for gone in ("setup-code", "admins"):  # the login, the setup and the administrators are voice-apps'
         assert gone not in cli.__doc__
         with pytest.raises(SystemExit):
             parser.parse_args([gone])
 
 
-# ----- cisco-clm settings ------------------------------------------------------------------
+# ----- voice-clm settings ------------------------------------------------------------------
 
 
 def setting_lines(out):
-    """cisco-clm settings: {key: its line}."""
+    """voice-clm settings: {key: its line}."""
     found = {}
     for line in out.splitlines():
         match = re.match(r"  ([a-z_]+\.[a-z_]+) ", line)
@@ -126,8 +126,8 @@ def test_settings_lists_every_setting_with_its_value_and_origin(tmp_path, capsys
     assert out.index("  database.path") < menus[0] < out.index("  renewal.time") < menus[1]
     assert re.search(r"\n  Mail account password\s+not set\n", out)
     assert "WARNING: config.toml still sets renewal.time: ignored, it is set on the config page only" in out
-    assert "Origins: database = set on the config page; default = Cisco CLM's own" in out
-    assert out.rstrip().endswith("the time zone: cisco-apps (Navigation > Cisco Apps Administration).")
+    assert "Origins: database = set on the config page; default = CLM's own" in out
+    assert out.rstrip().endswith("the time zone: voice-apps (Navigation > Voice Apps Administration).")
 
 
 def test_settings_never_prints_a_password(tmp_path, capsys, caplog):
@@ -148,9 +148,9 @@ def test_settings_values_never_reach_the_terminal_as_control_characters(tmp_path
 
 
 def test_the_settings_are_grouped_as_the_config_pages_group_them():
-    """cisco-clm settings and the error texts name the page that sets each setting, as the config page has them
+    """voice-clm settings and the error texts name the page that sets each setting, as the config page has them
     (web/settings.py)."""
-    from ciscoclm.web.settings import PAGES
+    from voiceclm.web.settings import PAGES
 
     for page in PAGES.values():
         for key in page.keys:
@@ -158,7 +158,7 @@ def test_the_settings_are_grouped_as_the_config_pages_group_them():
     assert {cli.setting_menu(k) for k in PAGE_SETTINGS} == set(cli.SETTING_MENUS)
 
 
-# ----- cisco-clm check -----------------------------------------------------
+# ----- voice-clm check -----------------------------------------------------
 
 
 def test_check_says_whether_the_common_login_answers(tmp_path, capsys):
@@ -166,26 +166,26 @@ def test_check_says_whether_the_common_login_answers(tmp_path, capsys):
     ctx.fake.timezone = "Europe/Paris"
     assert run(cli.cmd_check, cfg, ctx) == 0
     out = capsys.readouterr().out
-    assert (f"Login          cisco-apps answers on /run/cisco-apps.d/cisco-clm/apps.sock: CUCM publisher {PUBLISHER}, time zone "
+    assert (f"Login          voice-apps answers on /run/voice-apps.d/voice-clm/apps.sock: CUCM publisher {PUBLISHER}, time zone "
             "Europe/Paris\n") in out
     assert "Settings       0 set on the config page," in out and f"Database       {tmp_path / 'db'}: OK\n" in out
 
     cfg, ctx = make(tmp_path)
-    ctx.fake.set_cucm(publisher="")  # cisco-apps' own setup is not done yet
+    ctx.fake.set_cucm(publisher="")  # voice-apps' own setup is not done yet
     assert run(cli.cmd_check, cfg, ctx) == 0
     assert "CUCM publisher not set up yet, time zone the server's" in capsys.readouterr().out
 
 
-def test_check_fails_when_cisco_apps_does_not_answer(tmp_path, capsys):
+def test_check_fails_when_voice_apps_does_not_answer(tmp_path, capsys):
     cfg, ctx = make(tmp_path)
     ctx.fake.down = True
     assert run(cli.cmd_check, cfg, ctx) == 1
     out = capsys.readouterr().out
-    assert "does not answer on /run/cisco-apps.d/cisco-clm/apps.sock: nobody can log in (systemctl status cisco-apps)" in out
+    assert "does not answer on /run/voice-apps.d/voice-clm/apps.sock: nobody can log in (systemctl status voice-apps)" in out
     assert "Database " in out  # the rest is checked all the same
 
 
-# ----- cisco-clm serve -----------------------------------------------------
+# ----- voice-clm serve -----------------------------------------------------
 
 
 def test_serve_builds_the_pages_and_says_what_the_file_still_sets(tmp_path, monkeypatch, caplog):
@@ -210,7 +210,7 @@ def test_serve_builds_the_pages_and_says_what_the_file_still_sets(tmp_path, monk
             assert cli.serve(cli.effective_config(path)) == 0
     finally:
         asyncio.run(built["state"].aclose())
-    assert built["state"].apps.key == "cisco-clm" and built["admin"].base == URL
+    assert built["state"].apps.key == "voice-clm" and built["admin"].base == URL
     assert "config.toml still has a [cucm] section: ignored" in caplog.text
 
 
@@ -227,5 +227,5 @@ def test_refuse_root_only_for_a_database_of_another_user(tmp_path, monkeypatch):
     real_stat = Path.stat
     monkeypatch.setattr(Path, "stat", lambda self, *a, **k: Stat() if self == owned else real_stat(self, *a, **k))
     with pytest.raises(config.ConfigError, match="not as root"):
-        cli.refuse_root(owned / "cisco-clm.db")
-    cli.refuse_root(tmp_path / "missing" / "cisco-clm.db")  # not there yet: nothing to spoil
+        cli.refuse_root(owned / "voice-clm.db")
+    cli.refuse_root(tmp_path / "missing" / "voice-clm.db")  # not there yet: nothing to spoil

@@ -4,12 +4,12 @@ import stat
 
 import pytest
 
-from ciscoclm.store import MIGRATIONS, Store, StoreError
+from voiceclm.store import MIGRATIONS, Store, StoreError
 
 
 @pytest.fixture
 def store(tmp_path):
-    s = Store(tmp_path / "cisco-clm.db")
+    s = Store(tmp_path / "voice-clm.db")
     yield s
     s.close()
 
@@ -20,7 +20,7 @@ def test_a_new_database_has_the_tables_of_every_migration(store):
     tables = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")]
     assert set(tables) >= {"server", "certificate", "certificate_state", "issued", "authority", "dns_account",
                            "acme_account", "trusted_ca", "run", "run_event", "run_result"}
-    assert not set(tables) & {"last_login", "login_failure", "setup_code"}  # the login is cisco-apps'
+    assert not set(tables) & {"last_login", "login_failure", "setup_code"}  # the login is voice-apps'
     generic = ("meta", "secret", "setting", "shared")
     assert {name: [r[1] for r in db.execute(f"PRAGMA table_info({name})")] for name in generic} == {
         "meta": ["key", "value"],
@@ -43,7 +43,7 @@ def test_only_the_writes_the_service_reloads_bump_the_version(store):
 
 
 def test_reopen_keeps_data(tmp_path):
-    path = tmp_path / "cisco-clm.db"
+    path = tmp_path / "voice-clm.db"
     s = Store(path)
     s.set_settings({"renewal.time": "22:05"}, secrets={"smtp_password": "pw"})
     s.close()
@@ -68,9 +68,9 @@ def test_the_shared_settings_are_one_row_replaced_each_time(store):
 
 
 def test_a_database_of_version_0_1_keeps_everything_but_the_login(tmp_path):
-    """Migration 2, on a database as Cisco CLM 0.1 left it: its login, its CUCM settings and its administrators go, with the
+    """Migration 2, on a database as CLM 0.1 left it: its login, its CUCM settings and its administrators go, with the
     password of its CUCM account; what it manages stays."""
-    path = tmp_path / "cisco-clm.db"
+    path = tmp_path / "voice-clm.db"
     db = sqlite3.connect(path)
     db.executescript(MIGRATIONS[0])
     db.execute("PRAGMA user_version = 1")
@@ -130,11 +130,11 @@ def test_database_folder_that_cannot_be_created(tmp_path):
     blocker = tmp_path / "not-a-folder"
     blocker.write_text("")
     with pytest.raises(StoreError, match="cannot create the database folder"):
-        Store(blocker / "cisco-clm.db")
+        Store(blocker / "voice-clm.db")
 
 
-def test_the_database_is_readable_by_cisco_umb_only(tmp_path):
-    path = tmp_path / "cisco-clm.db"
+def test_the_database_is_readable_by_voice_clm_only(tmp_path):
+    path = tmp_path / "voice-clm.db"
     Store(path).close()
     os.chmod(path, 0o644)
     s = Store(path)  # opened again: made private (it holds passwords)
@@ -146,12 +146,12 @@ def test_the_database_is_readable_by_cisco_umb_only(tmp_path):
 
 
 def test_a_database_of_a_newer_version_is_refused_and_left_as_it_is(tmp_path):
-    path = tmp_path / "cisco-clm.db"
+    path = tmp_path / "voice-clm.db"
     Store(path).close()
     db = sqlite3.connect(path)
     db.execute(f"PRAGMA user_version = {len(MIGRATIONS) + 1}")
     db.close()
-    with pytest.raises(StoreError, match="created by a newer version of Cisco CLM"):
+    with pytest.raises(StoreError, match="created by a newer version of CLM"):
         Store(path)
     db = sqlite3.connect(path)
     try:

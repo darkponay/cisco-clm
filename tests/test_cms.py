@@ -13,9 +13,9 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
-from ciscoclm.devices import cms, ssh
-from ciscoclm.devices.cms import SERVICES, CmsClient, SlotFiles, choose_slot, ordered, slot_files
-from ciscoclm.devices.errors import DeviceAuthError, DeviceError, DeviceUnreachable, DeviceUntrusted
+from voiceclm.devices import cms, ssh
+from voiceclm.devices.cms import SERVICES, CmsClient, SlotFiles, choose_slot, ordered, slot_files
+from voiceclm.devices.errors import DeviceAuthError, DeviceError, DeviceUnreachable, DeviceUntrusted
 
 HOST = "cms1.example.net"
 OK = "SUCCESS"

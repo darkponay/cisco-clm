@@ -10,12 +10,12 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from ciscoclm import config, history, notify
-from ciscoclm.certinfo import from_pem
-from ciscoclm.dns.lookup import Caa
-from ciscoclm.engine import Busy, Engine, lacking, seen_outside, wanted_authorities
-from ciscoclm.inventory import IN_SERVICE, INSTALLED, ISSUED, Authority, Certificate, DnsAccount
 from tests.fakenet import FakeClients, Site, authority, public, public_certificate
+from voiceclm import config, history, notify
+from voiceclm.certinfo import from_pem
+from voiceclm.dns.lookup import Caa
+from voiceclm.engine import Busy, Engine, lacking, seen_outside, wanted_authorities
+from voiceclm.inventory import IN_SERVICE, INSTALLED, ISSUED, Authority, Certificate, DnsAccount
 
 SETTINGS = {"acme.terms_agreed": True}
 

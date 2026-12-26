@@ -1,4 +1,4 @@
-"""Settings set on the config page (kept in the database; config.toml holds only the bootstrap ones), cisco-apps' (the time
+"""Settings set on the config page (kept in the database; config.toml holds only the bootstrap ones), voice-apps' (the time
 zone, CUCM), CUCM's own certificate given to it, and the service's health."""
 
 from __future__ import annotations
@@ -7,18 +7,18 @@ import asyncio
 import logging
 
 import pytest
-from ciscoapps_client import Settings
-from ciscoapps_client.testing import PUBLISHER, FakeCiscoApps
+from voiceapps_client import Settings
+from voiceapps_client.testing import PUBLISHER, FakeVoiceApps
 
-from ciscoclm import cli
-from ciscoclm import config as config_mod
-from ciscoclm import server as server_module
-from ciscoclm.config import BOOTSTRAP, PAGE_SETTINGS, ConfigError
-from ciscoclm.inventory import IN_SERVICE, INSTALLED, ISSUED, Inventory, Issued
-from ciscoclm.server import State, kept_settings
-from ciscoclm.store import Store, StoreError
 from tests.fakenet import Site, public_certificate
 from tests.test_cli import EXAMPLE, config_file
+from voiceclm import cli
+from voiceclm import config as config_mod
+from voiceclm import server as server_module
+from voiceclm.config import BOOTSTRAP, PAGE_SETTINGS, ConfigError
+from voiceclm.inventory import IN_SERVICE, INSTALLED, ISSUED, Inventory, Issued
+from voiceclm.server import State, kept_settings
+from voiceclm.store import Store, StoreError
 
 
 def test_the_page_settings_and_the_bootstrap_ones_do_not_overlap():
@@ -40,7 +40,7 @@ def test_settings_come_from_the_database_and_say_where_they_come_from(tmp_path):
 
 
 def test_the_store_keeps_settings_and_secrets_together(tmp_path):
-    store = Store(tmp_path / "cisco-clm.db")
+    store = Store(tmp_path / "voice-clm.db")
     try:
         store.set_settings({"renewal.time": "22:05", "notify.recipients": ["a@example.net"]}, by="bjones",
                            secrets={"smtp_password": "pw"})
@@ -57,7 +57,7 @@ def test_the_store_keeps_settings_and_secrets_together(tmp_path):
 def test_the_effective_configuration_reads_the_database(tmp_path):
     path = config_file(tmp_path)
     assert cli.effective_config(path).renewal.days_before == 30  # no database yet: the defaults
-    store = Store(tmp_path / "cisco-clm.db")
+    store = Store(tmp_path / "voice-clm.db")
     store.set_settings({"renewal.days_before": 20})
     store.close()
     cfg = cli.effective_config(path)
@@ -69,17 +69,17 @@ def test_the_example_configuration_still_loads():
     assert all(cfg.origins[k] == "default" for k in PAGE_SETTINGS) and cfg.notes == () and cfg.timezone == ""
 
 
-# ----- cisco-apps' settings --------------------------------------------------------------
+# ----- voice-apps' settings --------------------------------------------------------------
 
 
 @pytest.fixture
 def fake():
-    return FakeCiscoApps("cisco-clm", timezone="Europe/Paris")
+    return FakeVoiceApps("voice-clm", timezone="Europe/Paris")
 
 
 @pytest.fixture
 def state(tmp_path, fake):
-    state = State(config_mod.load(config_file(tmp_path)), store=Store(tmp_path / "cisco-clm.db"), apps=fake.client())
+    state = State(config_mod.load(config_file(tmp_path)), store=Store(tmp_path / "voice-clm.db"), apps=fake.client())
     yield state
     state.store.close()
 
@@ -103,7 +103,7 @@ def running(state, work):
     asyncio.run(go())
 
 
-def test_the_time_zone_is_cisco_apps_and_a_change_applies_to_the_next_run(state, fake, tmp_path):
+def test_the_time_zone_is_voice_apps_and_a_change_applies_to_the_next_run(state, fake, tmp_path):
     assert state.current().timezone == ""  # not answered yet: the server's
 
     async def work():
@@ -114,30 +114,30 @@ def test_the_time_zone_is_cisco_apps_and_a_change_applies_to_the_next_run(state,
         await until(lambda: state.current().timezone == "Asia/Tokyo")
 
     running(state, work)
-    state.store.set_settings({"renewal.time": "22:05"})  # and Cisco CLM's own settings, saved meanwhile
+    state.store.set_settings({"renewal.time": "22:05"})  # and CLM's own settings, saved meanwhile
     assert (state.current().renewal.time, state.current().timezone) == ("22:05", "Asia/Tokyo")
 
 
-def test_a_start_without_cisco_apps_takes_the_settings_it_last_gave(state, fake):
+def test_a_start_without_voice_apps_takes_the_settings_it_last_gave(state, fake):
     asyncio.run(state.take_settings(Settings(version=4, publisher=PUBLISHER, timezone="Europe/Paris")))
     fake.down = True
     again = State(state.cfg, store=state.store, apps=fake.client())
     assert again.current().timezone == "Europe/Paris" and again.shared.publisher == PUBLISHER
-    assert again.shared.password == ""  # Cisco CLM has no right to it
+    assert again.shared.password == ""  # CLM has no right to it
     state.store.keep_shared_settings("{not json")  # changed by hand: asked again, no failed start
     assert kept_settings(state.store) == Settings()
 
 
 def test_the_health_is_the_logins_and_the_runs(state, fake):
-    assert state.health()["ready"] is False and state.health()["login (cisco-apps)"] == "not asked yet"
+    assert state.health()["ready"] is False and state.health()["login (voice-apps)"] == "not asked yet"
 
     async def work():
         await until(lambda: state.health()["ready"])
-        assert state.health() == {"ready": True, "login (cisco-apps)": "answers", "run in progress": False, "last run": None}
+        assert state.health() == {"ready": True, "login (voice-apps)": "answers", "run in progress": False, "last run": None}
         fake.down = True
         with pytest.raises(Exception, match="does not answer"):
             await state.apps.settings()
-        assert state.health()["ready"] is False and state.health()["login (cisco-apps)"] == "does not answer"
+        assert state.health()["ready"] is False and state.health()["login (voice-apps)"] == "does not answer"
 
     running(state, work)
 
@@ -159,7 +159,7 @@ def lab(state):
     return site
 
 
-def test_the_tomcat_certificate_installed_on_cucm_is_given_to_cisco_apps(state, fake, lab, monkeypatch):
+def test_the_tomcat_certificate_installed_on_cucm_is_given_to_voice_apps(state, fake, lab, monkeypatch):
     monkeypatch.setattr(server_module, "RETRY_SECONDS", 0.05)
     pub, exp = lab.server("cucm-pub", "cucm"), lab.server("exp-c", "expressway-c")
     tomcat = lab.certificate(pub)
@@ -171,7 +171,7 @@ def test_the_tomcat_certificate_installed_on_cucm_is_given_to_cisco_apps(state, 
 
     async def work():
         await asyncio.sleep(0.2)
-        assert fake.certificates == []  # cisco-apps does not run: the service goes on, and tries again
+        assert fake.certificates == []  # voice-apps does not run: the service goes on, and tries again
         fake.down = False
         await until(lambda: fake.certificates)
         assert fake.certificates == [first.pem]  # installed before the service started
@@ -190,8 +190,8 @@ def test_the_tomcat_certificate_installed_on_cucm_is_given_to_cisco_apps(state, 
     running(state, work)
 
 
-def test_a_certificate_cisco_apps_forgot_is_given_again(state, fake, lab):
-    """Another certificate saved on Cisco Apps Administration: the renewed ones are forgotten there, and CUCM presents one
+def test_a_certificate_voice_apps_forgot_is_given_again(state, fake, lab):
+    """Another certificate saved on Voice Apps Administration: the renewed ones are forgotten there, and CUCM presents one
     of them as soon as its Tomcat has restarted."""
     pub = lab.server("cucm-pub", "cucm")
     leaf = public_certificate("cucm-pub.example.test", days=60)
@@ -208,18 +208,18 @@ def test_a_certificate_cisco_apps_forgot_is_given_again(state, fake, lab):
     asyncio.run(go())
 
 
-def test_a_certificate_cisco_apps_does_not_need_is_said_once(state, fake, lab, caplog):
+def test_a_certificate_voice_apps_does_not_need_is_said_once(state, fake, lab, caplog):
     caplog.set_level(logging.INFO)
     fake.refuses_certificate = "This certificate does not name the publisher."
     sub = lab.server("cucm-sub", "cucm")
     issue(lab, lab.certificate(sub), sub, public_certificate("cucm-sub.example.test", days=60))
 
     async def go():
-        assert await state.give_certificates()  # CUCM is not set up in cisco-apps yet: nothing to say
+        assert await state.give_certificates()  # CUCM is not set up in voice-apps yet: nothing to say
         await state.take_settings(await state.apps.settings())
         assert await state.give_certificates() and await state.give_certificates()
 
     asyncio.run(go())
     said = [r.getMessage() for r in caplog.records if "does not need the certificate" in r.getMessage()]
-    assert said == ["cisco-apps does not need the certificate installed on cucm-sub: This certificate does not name the "
+    assert said == ["voice-apps does not need the certificate installed on cucm-sub: This certificate does not name the "
                     "publisher."]

@@ -1,0 +1,10 @@
+{% extends "voiceapps/form.html" %}
+{#- A certificate authority (web/authorities.py). Its root key has a form of its own, posted to `download`: `root_key`, a group,
+    or none once the key is no longer on this server. -#}
+{% block groups %}{{ super() }}
+{%- if root_key %}
+<form method="post" action="{{ base }}{{ download }}" id="rootkey" autocomplete="off">{{ kit_buttons.tokens() }}
+</form>
+{{ kit.draw_group(root_key, "rootkey") }}
+{%- endif %}
+{% endblock %}

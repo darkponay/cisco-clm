@@ -11,10 +11,10 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
-from ciscoclm import ca, pki, trust
-from ciscoclm.certinfo import from_pem
-from ciscoclm.devices.tls import NO_CHECK_TIME, server_context
 from tests.fakenet import authority, public_certificate, request
+from voiceclm import ca, pki, trust
+from voiceclm.certinfo import from_pem
+from voiceclm.devices.tls import NO_CHECK_TIME, server_context
 
 
 def example():

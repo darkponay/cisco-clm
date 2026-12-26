@@ -10,23 +10,23 @@ import threading
 import time
 
 import pytest
-from ciscoapps_client import lists, texts
-from ciscoapps_client.reading import read
-from ciscoapps_client.testing import FakeCiscoApps
+from voiceapps_client import lists, texts
+from voiceapps_client.reading import read
+from voiceapps_client.testing import FakeVoiceApps
 
-from ciscoclm import ca, config, history
-from ciscoclm.certinfo import from_pem
-from ciscoclm.devices.errors import DeviceError
-from ciscoclm.dns.providers import PROVIDERS
-from ciscoclm.engine import Busy, Engine
-from ciscoclm.inventory import KINDS, Authority, DnsAccount, Server, services_of
-from ciscoclm.server import State, create_app
-from ciscoclm.web import authorities, certificates, dnsaccounts, runs, servers
-from ciscoclm.web.common import NOT_KEPT, RUN_BUSY, SENDING
-from ciscoclm.web.views import AdminViews
 from tests.fakenet import FakeClients, Site, authority, public_certificate
 from tests.test_cli import EXAMPLE
 from tests.test_web import BASE, ORIGIN, browser, csrf_of, login, new_form, post, press, session_of, show
+from voiceclm import ca, config, history
+from voiceclm.certinfo import from_pem
+from voiceclm.devices.errors import DeviceError
+from voiceclm.dns.providers import PROVIDERS
+from voiceclm.engine import Busy, Engine
+from voiceclm.inventory import KINDS, Authority, DnsAccount, Server, services_of
+from voiceclm.server import State, create_app
+from voiceclm.web import authorities, certificates, dnsaccounts, runs, servers
+from voiceclm.web.common import NOT_KEPT, RUN_BUSY, SENDING
+from voiceclm.web.views import AdminViews
 
 PEM = "-----BEGIN CERTIFICATE-----"
 SECRET = "Example-Secret-1"
@@ -40,7 +40,7 @@ class Provider:
         self.account = account
 
     async def zone(self, name):
-        from ciscoclm.dns.providers import ProviderError
+        from voiceclm.dns.providers import ProviderError
 
         if not name.endswith("example.net"):
             raise ProviderError("no zone of this account holds it")
@@ -62,7 +62,7 @@ def pages(tmp_path):
     site.store._db.execute("PRAGMA synchronous = OFF")
     cfg = config.load(EXAMPLE)
     cfg = dataclasses.replace(cfg, web=dataclasses.replace(cfg.web, admin_base_url=BASE, listen_socket="/run/x.sock"))
-    fake = FakeCiscoApps("cisco-clm")
+    fake = FakeVoiceApps("voice-clm")
     state = State(cfg, store=site.store, apps=fake.client(), clients=Clients(site.net))
     site.settings = {"acme.terms_agreed": True}
     site.sent = []
@@ -233,7 +233,7 @@ def test_a_server_is_added_and_its_password_never_shown(pages):
     server, = site.inventory.servers()
     assert (server.name, server.host, server.username) == ("cucm-pub", "cucm-pub.example.net", "admin")
     assert site.inventory.server_secret(server.id, "password") == SECRET
-    assert page.status == [("warning", "To set: SSH host key. Cisco CLM cannot connect to this server before."), *ADDED]
+    assert page.status == [("warning", "To set: SSH host key. CLM cannot connect to this server before."), *ADDED]
     assert SECRET not in page.html and "Set on 20" in page.groups["Platform Administrator Information"].text
     assert "by bjones. Leave both fields empty to keep it." in page.groups["Platform Administrator Information"].text
     assert page.toolbar == page.bottom == ["Save", "Delete", "Test Connection", "Add New"]
@@ -412,7 +412,7 @@ def test_a_slow_connection_test_is_followed_and_never_started_twice(pages, monke
         assert page.values["Certificate management (HTTPS)"].startswith("connected, tomcat certificate")
         content = page.root.first("div", id="contentautoscroll").attrs
         assert content["data-live"] == f"{BASE}{path}?live=1" and content["data-every"] == "3"
-        (login_,) = client.fake.logins.values()  # the session, as cisco-apps has it
+        (login_,) = client.fake.logins.values()  # the session, as voice-apps has it
         before = login_.uses
         assert client.get(f"/ui{path}?live=1").status_code == 200 and login_.uses == before  # nobody asked: it goes on aging
         assert save(client, f"/servers/{ids['pub']}", "Test Connection").url.endswith(path) and len(asked) == 1
@@ -799,7 +799,7 @@ def test_the_page_of_a_run_in_progress_follows_it(pages):
     assert content["data-live"] == f"{BASE}/runs/{id}?live=1" and content["data-every"] == "4"
     lines = page.groups["Everything It Did"].first("pre").text
     assert re.search(r"\d\d:\d\d:\d\d\s+cucm-pub: reads the certificate", lines) and "cucm-pub: Error: no answer" in lines
-    (login_,) = client.fake.logins.values()  # the session, as cisco-apps has it
+    (login_,) = client.fake.logins.values()  # the session, as voice-apps has it
     session_of(admin).flash.append(("info", "for the next page"))
     before, tokens = login_.uses, list(session_of(admin).forms)
     assert client.get(f"/ui/runs/{id}?live=1").status_code == 200
@@ -838,7 +838,7 @@ def test_the_buttons_that_start_a_run_give_way_to_the_one_in_progress(pages, mon
 
 
 def test_delete_selected_deletes_only_what_the_question_named(pages, monkeypatch):
-    """While Cisco Apps answers for the session, somebody deletes the account, and adds another one that gets its id."""
+    """While Voice Apps answers for the session, somebody deletes the account, and adds another one that gets its id."""
     client, site, _ = pages
     inventory = site.inventory
     inventory.save_dns_account(DnsAccount("Main", "cloudflare", {}, ("example.net",)), "test", {"token": "t"})

@@ -12,17 +12,17 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from ciscoapps_client import texts
-from ciscoapps_client.pages import VIOLATION
-from ciscoapps_client.testing import FakeCiscoApps
+from voiceapps_client import texts
+from voiceapps_client.pages import VIOLATION
+from voiceapps_client.testing import FakeVoiceApps
 
-from ciscoclm import cli
-from ciscoclm.config import PAGE_SETTINGS, ConfigError
-from ciscoclm.server import State, create_app
-from ciscoclm.store import Store
-from ciscoclm.web import settings
-from ciscoclm.web.views import AdminViews
 from tests.test_web import BASE, LOGIN, ORIGIN, browser, login, press, show
+from voiceclm import cli
+from voiceclm.config import PAGE_SETTINGS, ConfigError
+from voiceclm.server import State, create_app
+from voiceclm.store import Store
+from voiceclm.web import settings
+from voiceclm.web.views import AdminViews
 
 PASSWORD = "Mail-Pa55word!"
 SET = {"renewal.days_before": 25}  # set some time ago; the other settings have their default
@@ -36,21 +36,21 @@ def config_file(tmp_path):
     path.write_text(f"""
 [web]
 admin_base_url = "{BASE}"
-listen_socket = "/run/cisco-clm/http.sock"
+listen_socket = "/run/voice-clm/http.sock"
 [database]
-path = "{(tmp_path / 'cisco-clm.db').as_posix()}"
+path = "{(tmp_path / 'voice-clm.db').as_posix()}"
 """, encoding="utf-8")
     return path
 
 
 @pytest.fixture
 def site(tmp_path, monkeypatch, caplog):
-    """Cisco CLM, and bjones logged in. Every response is kept, and searched for the password at the end."""
+    """CLM, and bjones logged in. Every response is kept, and searched for the password at the end."""
     caplog.set_level(logging.DEBUG)
     path = config_file(tmp_path)
-    store = Store(tmp_path / "cisco-clm.db")
+    store = Store(tmp_path / "voice-clm.db")
     store.set_settings(SET, by=SET_BY)
-    fake = FakeCiscoApps("cisco-clm")
+    fake = FakeVoiceApps("voice-clm")
     state = State(cli.effective_config(path), store=store, apps=fake.client())
     admin = AdminViews(state)
     client = browser(create_app(state, run_jobs=False, admin=admin), fake)
@@ -104,8 +104,8 @@ def test_every_setting_has_a_description_and_the_defaults_are_the_program_s():
         "notify.username", "password"}
 
 
-def test_what_cisco_apps_sets_has_no_page_here(site):
-    """CUCM, the administrators, the time zone: on Cisco Apps Administration."""
+def test_what_voice_apps_sets_has_no_page_here(site):
+    """CUCM, the administrators, the time zone: on Voice Apps Administration."""
     for path in ("/ui/settings/cucm", "/ui/settings/access", "/ui/admins", "/ui/setup"):
         assert site.client.get(path).status_code == 404, path
 
@@ -363,7 +363,7 @@ def test_each_page_repairs_its_own_settings_even_when_another_page_is_wrong_too(
 @pytest.mark.parametrize(("key", "text", "page", "typed"), [
     ("renewal.enabled", "0", "renewal", {"renewal_enabled": "0"}), ("renewal.days_before", "25.0", "renewal", {}),
     ("renewal.time", "at night", "renewal", {}), ("notify.recipients", "nobody", "notify", {})])
-def test_a_setting_that_cisco_clm_refuses_at_its_start_is_always_replaced(site, key, text, page, typed):
+def test_a_setting_that_voice_clm_refuses_at_its_start_is_always_replaced(site, key, text, page, typed):
     with site.store._write(bump=False) as db:  # by hand: no page saves this
         db.execute("INSERT INTO setting (key, value, set_at, set_by) VALUES (?, ?, '', NULL) "
                    "ON CONFLICT (key) DO UPDATE SET value = excluded.value", (key, text))
@@ -443,7 +443,7 @@ def test_a_test_message_uses_the_password_saved(site):
 
 def test_the_result_of_a_slow_test_message_shows_on_a_later_page(site, monkeypatch):
     assert save(site, "notify", password=PASSWORD, password_confirm=PASSWORD, **MAIL).status == UPDATED
-    monkeypatch.setattr("ciscoapps_client.pages.WAIT_SECONDS", 0.1)
+    monkeypatch.setattr("voiceapps_client.pages.WAIT_SECONDS", 0.1)
     gate = threading.Event()
     site.state.engine.send = lambda cfg, password, message: gate.wait(20)
     said = ("info", "mail.example.net took the test message for admin@example.net.")
@@ -462,8 +462,8 @@ def test_the_result_of_a_slow_test_message_shows_on_a_later_page(site, monkeypat
 
 
 def test_the_account_check_opens_it_and_reads_the_caa_records(site, tmp_path):
-    from ciscoclm.dns.lookup import Caa
     from tests.fakenet import ACCOUNT, FakeClients, Site
+    from voiceclm.dns.lookup import Caa
 
     lab = Site(tmp_path / "lab.db")
     lab.store.close()

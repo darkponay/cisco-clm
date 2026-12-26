@@ -18,9 +18,9 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
-from ciscoclm.certinfo import describe, from_pem
-from ciscoclm.devices.errors import DeviceAuthError, DeviceError, DeviceUnreachable, DeviceUntrusted
-from ciscoclm.devices.expressway import ExpresswayClient, Subject
+from voiceclm.certinfo import describe, from_pem
+from voiceclm.devices.errors import DeviceAuthError, DeviceError, DeviceUnreachable, DeviceUntrusted
+from voiceclm.devices.expressway import ExpresswayClient, Subject
 
 HOST = "expressway-e1.example.net"
 PASSWORD = "S3cret&<pass> \"word\""

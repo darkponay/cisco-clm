@@ -1,34 +1,34 @@
-# Cisco CLM: the bootstrap file, /etc/cisco-clm/config.toml (or CISCO_CLM_CONFIG / --config).
+# CLM: the bootstrap file, /etc/voice-clm/config.toml (or VOICE_CLM_CONFIG / --config).
 #
-# It holds only what Cisco CLM needs before its database and its config page exist: where
+# It holds only what CLM needs before its database and its config page exist: where
 # the database is, where the service listens, and the config page's own address.
 # deploy/install.sh writes it for this host from config.example.toml, and never overwrites
-# it afterwards. Edit it by hand only to change the config page's address or where Cisco CLM
-# listens (then: systemctl restart cisco-clm). A setting of the config page written here
-# is ignored ("cisco-clm check" and "cisco-clm settings" name it): set it on the page.
+# it afterwards. Edit it by hand only to change the config page's address or where CLM
+# listens (then: systemctl restart voice-clm). A setting of the config page written here
+# is ignored ("voice-clm check" and "voice-clm settings" name it): set it on the page.
 #
 # Every other setting is set on the config page and kept in the database: System > Renewal Schedule,
 # Let's Encrypt Settings and Email Notifications; the servers, certificates, authorities and DNS
 # accounts have their pages. No password and no secret file: the config page keeps the passwords in
-# the database too, readable by the cisco-clm user only. "cisco-clm settings" lists every setting and
-# where it comes from. The login, CUCM's settings and the time zone are cisco-apps', the same for
-# every application of the host (Navigation > Cisco Apps Administration).
+# the database too, readable by the voice-clm user only. "voice-clm settings" lists every setting and
+# where it comes from. The login, CUCM's settings and the time zone are voice-apps', the same for
+# every application of the host (Navigation > Voice Apps Administration).
 
 [database]
 # An absolute path. The database also keeps the passwords and keys set on the config page (the
-# servers' accounts, the DNS accounts, the private keys of your certificate authorities): Cisco
+# servers' accounts, the DNS accounts, the private keys of your certificate authorities):
 # CLM makes it readable by its own user only (0600); keep its backups as private.
-path = "/var/lib/cisco-clm/cisco-clm.db"
+path = "/var/lib/voice-clm/voice-clm.db"
 
 [web]
 # The service listens on a Unix socket that only Apache can open (recommended on a shared
 # host: no other local program can pretend to be Apache).
-listen_socket = "/run/cisco-clm/http.sock"
+listen_socket = "/run/voice-clm/http.sock"
 # Or, if listen_socket is empty, on this TCP address:
 listen_host = "127.0.0.1"
 listen_port = 8088
 # TCP only: the addresses Apache connects from; the config page refuses every other one.
 trusted_proxies = ["127.0.0.1", "::1"]
 # The config page (HTTPS only). Every form's origin is checked against it. Apache sends these pages to the service's
-# /ui/ path (see deploy/apache/cisco-clm-ssl.conf).
+# /ui/ path (see deploy/apache/voice-clm-ssl.conf).
 admin_base_url = "https://svc.example.net/clm"

@@ -1,4 +1,4 @@
-"""How a certificate is doing (status.py), and “cisco-clm certificates”."""
+"""How a certificate is doing (status.py), and “voice-clm certificates”."""
 
 from __future__ import annotations
 
@@ -6,11 +6,11 @@ import dataclasses
 
 import pytest
 
-from ciscoclm import cli
-from ciscoclm.inventory import CertificateState
-from ciscoclm.status import ERROR, INFO, OK, WARNING, status_of
 from tests.fakenet import Site, public_certificate
 from tests.test_cli import make, run
+from voiceclm import cli
+from voiceclm.inventory import CertificateState
+from voiceclm.status import ERROR, INFO, OK, WARNING, status_of
 
 NOW = "2026-06-01T03:30:00+00:00"
 

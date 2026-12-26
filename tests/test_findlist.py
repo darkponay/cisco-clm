@@ -1,13 +1,13 @@
 """The lists of the pages: their columns, what sorts them and what is searched in them. How every list works (the pages, "Rows
-per Page", the memory of the session, the rows that are ticked) is tested with the library, in cisco-apps. "Delete Selected",
+per Page", the memory of the session, the rows that are ticked) is tested with the library, in voice-apps. "Delete Selected",
 and the lists of certificates, authorities and runs: tests/test_pages.py."""
 
 from __future__ import annotations
 
 import pytest
 
-from ciscoclm.inventory import Certificate, Inventory, Server
 from tests.test_web import BASE, ORIGIN, csrf_of, login, show, web  # noqa: F401 (the fixture)
+from voiceclm.inventory import Certificate, Inventory, Server
 
 LISTS = {
     "/servers": ("Find and List Servers", "Server", ["name", "host", "kind", "description"]),

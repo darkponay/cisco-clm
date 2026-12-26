@@ -10,9 +10,9 @@ from pathlib import Path
 import jinja2
 from jinja2 import nodes
 
-from ciscoclm.plural import plural
+from voiceclm.plural import plural
 
-SRC = Path(__file__).resolve().parents[1] / "src" / "ciscoclm"
+SRC = Path(__file__).resolve().parents[1] / "src" / "voiceclm"
 TEMPLATES = SRC / "web" / "templates"
 # What the translation layer marked texts with, in the code and the templates.
 MARKERS = {"_", "N_", "gettext", "ngettext", "npgettext", "pgettext", "page_language"}
@@ -20,13 +20,13 @@ LANGUAGES = {"en", "fr", "de", "es"}
 
 
 def test_the_translation_layer_is_gone():
-    assert importlib.util.find_spec("ciscoclm.locale") is None  # the catalogs
-    assert importlib.util.find_spec("ciscoclm.i18n") is None
+    assert importlib.util.find_spec("voiceclm.locale") is None  # the catalogs
+    assert importlib.util.find_spec("voiceclm.i18n") is None
     assert not (SRC / "locale").exists() and not (SRC / "i18n.py").exists()
 
 
 def test_the_templates_are_the_help_and_two_pages():
-    """The pages are drawn by cisco-apps' library: two of them need a little more than it does. The help is in one language: its
+    """The pages are drawn by voice-apps' library: two of them need a little more than it does. The help is in one language: its
     topics are help/<topic>.html, with no folder per language (tests/test_help.py)."""
     assert sorted(p.name for p in TEMPLATES.iterdir()) == ["authority.html", "help", "trust.html"]
 

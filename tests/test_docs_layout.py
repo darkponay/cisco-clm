@@ -1,6 +1,6 @@
-"""The documentation is laid out in the same way in every Cisco application: README.md says what the application is for,
+"""The documentation is laid out in the same way in every application: README.md says what the application is for,
 docs/setup.md how to set it up, docs/use.md how to use it, docs/troubleshoot.md how to find what is wrong, docs/reference.md
-where everything is, docs/develop.md how to work on its code. The same file in cisco-apps and in every application."""
+where everything is, docs/develop.md how to work on its code. The same file in voice-apps and in every application."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 KEY = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["name"]
-APPS = "https://github.com/darkponay/cisco-apps/blob/main/"
+APPS = "https://github.com/darkponay/voice-apps/blob/main/"
 # Each document's title, and its sections in this order. Others may come between them.
 LAYOUT = {
     "README.md": ("{name}", ("What it is for", "What it does", "What it does not do", "How it works", "Documentation",
@@ -52,8 +52,9 @@ def documents() -> list[Path]:
 
 
 def app_name() -> str:
+    """Voice Apps is voice-apps; the applications' short names stand alone: PDM is voice-pdm."""
     level, name = headings(ROOT / "README.md")[0]
-    assert level == 1 and name.lower().replace(" ", "-") == KEY
+    assert level == 1 and "voice-" + name.lower().removeprefix("voice ") == KEY
     return name
 
 
@@ -98,7 +99,7 @@ def test_every_link_between_the_documents_leads_somewhere():
 
 
 def test_what_the_code_says_of_the_documentation_is_there():
-    """`docs/setup.md, "Upgrade"` in a message or a comment: that document has that section. (cisco-apps' documents, quoted by
+    """`docs/setup.md, "Upgrade"` in a message or a comment: that document has that section. (voice-apps' documents, quoted by
     an application: only that the name is one of theirs.)"""
     wrong, files = [], [path for folder in ("bin", "deploy", "src", "client", "tests") if (ROOT / folder).is_dir()
                         for path in (ROOT / folder).rglob("*")
@@ -108,7 +109,7 @@ def test_what_the_code_says_of_the_documentation_is_there():
     for path in files:
         text = re.sub(r"\s*\n[#\s]*", " ", text_of(path)).replace('\\"', '"')
         for m in re.finditer(r'(\S+ )?((?:docs/)[\w/.-]+\.md)(?:, ["“]([^"”]+)["”])?', text):
-            theirs = KEY != "cisco-apps" and re.search(r"cisco-apps'|\bits\b", m[1] or "", re.I)
+            theirs = KEY != "voice-apps" and re.search(r"voice-apps'|\bits\b", m[1] or "", re.I)
             if theirs:
                 if m[2] not in (*LAYOUT, "docs/developers/README.md", "docs/developers/contract.md",
                                 "docs/developers/pages.md"):

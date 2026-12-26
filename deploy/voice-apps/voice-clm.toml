@@ -1,0 +1,2 @@
+# CLM on this host (voice-apps' preset gives its name and its address). Written by CLM's deploy/install.sh.
+shared_login = true

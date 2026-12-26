@@ -14,9 +14,9 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 
-from ciscoclm import ca, pki
-from ciscoclm.acme import AcmeClient, AcmeError, Challenge, b64, new_key, thumbprint
 from tests.fakenet import authority, public, request
+from voiceclm import ca, pki
+from voiceclm.acme import AcmeClient, AcmeError, Challenge, b64, new_key, thumbprint
 
 BASE = "https://acme.example.net"
 
@@ -26,7 +26,7 @@ def unb64(text: str) -> bytes:
 
 
 class LetsEncrypt:
-    """RFC 8555, the part Cisco CLM uses. `answers`: what goes wrong."""
+    """RFC 8555, the part CLM uses. `answers`: what goes wrong."""
 
     def __init__(self) -> None:
         self.nonces: set[str] = set()
@@ -134,7 +134,7 @@ class LetsEncrypt:
             other_root, other, other_key, _k = authority("Other", "Example")
             pem = x509.load_der_x509_csr(self.csr).public_bytes(serialization.Encoding.PEM).decode()
             if path == "/cert/2":
-                from ciscoclm.certinfo import from_pem
+                from voiceclm.certinfo import from_pem
                 signed = ca.sign_request(pem, from_pem(other_root)[0], from_pem(other)[0], other_key, 90)
                 return self.answer(200, signed.leaf.pem + other)
             signed = ca.sign_request(pem, root, issuing, key, 90)

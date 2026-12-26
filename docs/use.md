@@ -1,12 +1,12 @@
-# Use Cisco CLM
+# Use CLM
 
 The pages, what you do with them, then the commands of the server. The first settings are in [Set up](setup.md#first-setup).
 
 ## The pages
 
-Open `https://svc.example.net/clm/`, or choose "Cisco Certificate Lifecycle Manager" in **Navigation**, then **Go**. The
+Open `https://svc.example.net/clm/`, or choose "Certificate Lifecycle Manager" in **Navigation**, then **Go**. The
 login is
-[the one of every application of the server](https://github.com/darkponay/cisco-apps/blob/main/docs/use.md#the-login).
+[the one of every application of the server](https://github.com/darkponay/voice-apps/blob/main/docs/use.md#the-login).
 The pages look and work like CUCM's own administration pages, in English. Each page has its help: **Help > This Page**.
 
 | Menu | What it is for |
@@ -47,7 +47,7 @@ first.
 | Expires in N days: its renewal is late | a renewal should have been done: look at **Runs > Run History** |
 | Installed, not in service: a restart is needed | the server has the new certificate, and still presents the old one (seen for tomcat and Expressway only) |
 | Expired, No certificate installed, Signed by a test authority | renew it now |
-| Not readable, Last check failed | Cisco CLM could not read it, and does not renew it: the text says why |
+| Not readable, Last check failed | CLM could not read it, and does not renew it: the text says why |
 | Not renewed (disabled) | **Renew Automatically** is not checked on its page |
 | Not read yet | no run has read it: click **Check** on its page |
 
@@ -63,22 +63,22 @@ The steps are the ones of the first setup: [add the servers](setup.md#3-add-the-
 
 - **Cluster of Unified CM or IM and Presence**: a multi-server certificate is added once, on the publisher. Set
   **Distribution** to "Multi-server (SAN)", and type the name of each node in **Subject Alternative Names**. Add each
-  node on **Servers > Server** too, and select them in **Also Restart On**: Cisco CLM restarts services only on the
-  servers it knows.
+  node on **Servers > Server** too, and select them in **Also Restart On**: CLM restarts services only on the servers it
+  knows.
 - **CallManager, TVS, CAPF and the other feature services**: their restart needs an **Application Administrator** on the
   server's page.
 - **Expressway**: an Expressway restarts as a whole, which cuts its calls and registrations. The Expressways of one run
   restart together, at its end. From X15.5, an Expressway may have another certificate for the connections it opens:
   **Also as Client Certificate** keeps it the same.
 - **Meeting Server**: select the **Services** that use the certificate (webadmin, callbridge, webbridge3). Their restart
-  ends the meetings. The files in use are never overwritten: Cisco CLM writes others, checks them, then switches.
+  ends the meetings. The files in use are never overwritten: CLM writes others, checks them, then switches.
 - **Names**: full DNS names, 100 at most. Let's Encrypt signs for names only, not for IP addresses.
 
 ## Renew a certificate now
 
 To try without a risk: open the certificate's page and click **Test Renewal**. The server makes a request. For Let's
 Encrypt, the DNS record is written, Let's Encrypt checks the names, and the record is removed. For an internal
-authority, Cisco CLM checks that it can sign. Nothing is installed, and the test request is removed from the server.
+authority, CLM checks that it can sign. Nothing is installed, and the test request is removed from the server.
 
 To renew one certificate, whatever time it has left:
 
@@ -95,7 +95,7 @@ lists what restarts for each certificate, if it is renewed.
 To choose the hour of the daily renewal:
 
 1. Open **System > Renewal Schedule**.
-2. Type a **Time of Day** when services may restart. It is in the time zone set on Cisco Apps Administration.
+2. Type a **Time of Day** when services may restart. It is in the time zone set on Voice Apps Administration.
 3. Click **Save**.
 
 If this server is off at that time, the run of the day is not done later. The next one is the day after.
@@ -106,9 +106,9 @@ To restart the services yourself:
 2. After a renewal, the result in the run is "Installed, not in service", with the services to restart.
 3. Restart them when you can.
 
-Cisco CLM sees which certificate the web pages of a server use (tomcat, Expressway). After your restart, click
-**Check**: the list says "Valid" again. It cannot see it for the other certificates, such as CallManager: the daily run
-repeats "Installed, not in service" until the next renewal, even after your restart.
+CLM sees which certificate the web pages of a server use (tomcat, Expressway). After your restart, click **Check**: the
+list says "Valid" again. It cannot see it for the other certificates, such as CallManager: the daily run repeats
+"Installed, not in service" until the next renewal, even after your restart.
 
 To renew nothing by itself: set **Daily Renewal** to "Disabled". The runs you start still work.
 
@@ -117,8 +117,8 @@ To renew nothing by itself: set **Daily Renewal** to "Disabled". The runs you st
 Change what you want on the certificate's page, then click **Save**. Nothing changes on the server before the next
 renewal.
 
-- **A name to add**: type it in **Subject Alternative Names**. If the certificate was issued through Cisco CLM, the next
-  daily renewal renews it, with the new name. Otherwise, click **Renew Now**.
+- **A name to add**: type it in **Subject Alternative Names**. If the certificate was issued through CLM, the next daily
+  renewal renews it, with the new name. Otherwise, click **Renew Now**.
 - **Another authority**: choose the **Issuer**. The next daily renewal renews the certificate with it.
 - **Another delay**: type a number of days in **Renew Before the End**. Empty, the general number applies.
 - **No renewal for a time**: uncheck **Renew Automatically**.
@@ -135,16 +135,16 @@ To change a server's password: open its page on **Servers > Server**, type the n
 
 For another address or another account, type the password again: a saved password is never sent elsewhere.
 
-When the server was reinstalled, or its certificate was changed without Cisco CLM, set its new identity:
-[the server is not the one Cisco CLM knows](troubleshoot.md#a-server-refuses-the-login-or-is-not-recognized).
+When the server was reinstalled, or its certificate was changed without CLM, set its new identity:
+[the server is not the one CLM knows](troubleshoot.md#a-server-refuses-the-login-or-is-not-recognized).
 
-To take a server out of Cisco CLM: first delete its certificates, and uncheck it in **Also Restart On** and **Also
-Trusted By** of the others. Then click **Delete** on its page. Nothing changes on the server itself.
+To take a server out of CLM: first delete its certificates, and uncheck it in **Also Restart On** and **Also Trusted
+By** of the others. Then click **Delete** on its page. Nothing changes on the server itself.
 
 ## Use Let's Encrypt
 
-Let's Encrypt signs for a name after it has read a record, `_acme-challenge`, in the name's domain. Cisco CLM writes
-this record with a DNS account, then removes it. The servers need no access from the Internet.
+Let's Encrypt signs for a name after it has read a record, `_acme-challenge`, in the name's domain. CLM writes this
+record with a DNS account, then removes it. The servers need no access from the Internet.
 
 To add a DNS account: see [Choose who signs](setup.md#2-choose-who-signs). The page **Certificates > DNS Account** warns
 when no account writes for the name of a certificate.
@@ -231,7 +231,7 @@ gives each step, with its time.
 | Successful | everything was done |
 | Successful, with warnings | everything was done, and something needs a look |
 | Failed | one certificate or server failed; the others were not affected |
-| Interrupted | Cisco CLM stopped during the run; the next run goes on from there |
+| Interrupted | CLM stopped during the run; the next run goes on from there |
 
 | Result of a certificate or a server | Meaning |
 |---|---|
@@ -262,21 +262,21 @@ To try: click **Send a Test Message**, and look for the message in your mailbox.
 
 ## Commands
 
-Run them on the server as the user `cisco-clm`. As root, they refuse: a file of the database that belongs to root could
+Run them on the server as the user `voice-clm`. As root, they refuse: a file of the database that belongs to root could
 stop the service.
 
 ```bash
-sudo -u cisco-clm cisco-clm check
+sudo -u voice-clm voice-clm check
 ```
 
-An alias makes it shorter: `alias cisco-clm='sudo -u cisco-clm cisco-clm'`
+An alias makes it shorter: `alias voice-clm='sudo -u voice-clm voice-clm'`
 
 | Command | What it does |
 |---|---|
-| `cisco-clm check` | tests the login (Cisco Apps) and the database; ends with 1 when the login does not answer |
-| `cisco-clm certificates` | lists the certificates, their end and their state, as last read: nothing is asked of the servers. Ends with 1 when one needs a look: a monitoring system can use it |
-| `cisco-clm settings` | lists every setting, its value and where it comes from. For a password: only when and by whom it was set |
-| `cisco-clm serve` | the service itself: systemd runs it |
+| `voice-clm check` | tests the login (Voice Apps) and the database; ends with 1 when the login does not answer |
+| `voice-clm certificates` | lists the certificates, their end and their state, as last read: nothing is asked of the servers. Ends with 1 when one needs a look: a monitoring system can use it |
+| `voice-clm settings` | lists every setting, its value and where it comes from. For a password: only when and by whom it was set |
+| `voice-clm serve` | the service itself: systemd runs it |
 
 - `-c FILE`, before the command, names another configuration file, and `-v` shows more messages.
 - A command ends with 2 when the configuration file or the database cannot be used. It says why.

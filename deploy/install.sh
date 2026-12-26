@@ -1,58 +1,58 @@
 #!/usr/bin/env bash
-# Install or update Cisco CLM on Debian 13, on a host set up by cisco-apps. cisco-apps runs it, from Cisco
-# Apps Administration (Software Upgrades > Install/Upgrade) or its command cisco-apps-install (docs/setup.md,
+# Install or update CLM on Debian 13, on a host set up by voice-apps. voice-apps runs it, from
+# Voice Apps Administration (Software Upgrades > Install/Upgrade) or its command voice-apps-install (docs/setup.md,
 # "Install"). By hand, for development, as root, from a copy of the repository:
 #
 #   bash deploy/install.sh [--dry-run] [--host svc.example.net] [--repo URL]
 #
-# cisco-apps comes first, at level 8 or later (its docs/setup.md, "Install"): it installs every
-# Debian package Cisco CLM needs (Python, git, Apache...), Apache's modules, the host's two sites, CUCM's
+# voice-apps comes first, at level 8 or later (its docs/setup.md, "Install"): it installs every
+# Debian package CLM needs (Python, git, Apache...), Apache's modules, the host's two sites, CUCM's
 # images, and the host's login page, https://<host>/, which every application shares. This script checks it
-# (cisco-apps-update --require) and installs no package itself, then adds only Cisco CLM's own pieces: its
+# (voice-apps-update --require) and installs no package itself, then adds only CLM's own pieces: its
 # system user, its code and service, its bootstrap file, its two Apache snippets in the folders of
-# cisco-apps' sites, and its product file (Cisco CLM then uses the shared login, and "Navigation" lists it).
+# voice-apps' sites, and its product file (CLM then uses the shared login, and "Navigation" lists it).
 #
-# Nothing is asked about this host, and no secret file is needed: its name (cisco-apps-update --host;
-# another one: --host), the login, the administrators, CUCM's settings and the time zone are cisco-apps';
-# every other setting is set on Cisco CLM's pages.
+# Nothing is asked about this host, and no secret file is needed: its name (voice-apps-update --host;
+# another one: --host), the login, the administrators, CUCM's settings and the time zone are voice-apps';
+# every other setting is set on CLM's pages.
 #
-# It copies its own copy of the repository to /opt/cisco-clm/src; run alone, without one, it clones --repo
+# It copies its own copy of the repository to /opt/voice-clm/src; run alone, without one, it clones --repo
 # there, or updates that clone. Each time:
 #   - the host's name is checked before anything is changed: once installed, it is the one of
-#     /etc/cisco-clm/config.toml (web.admin_base_url; another --host is refused);
-#   - /etc/cisco-clm/config.toml is left as it is;
-#   - the systemd unit is replaced by Cisco CLM's (the one it replaces is kept as cisco-clm.service.old;
-#     local changes go in "systemctl edit cisco-clm");
-#   - an Apache snippet or the product file that differs from Cisco CLM's is shown, and replaced (kept as
+#     /etc/voice-clm/config.toml (web.admin_base_url; another --host is refused);
+#   - /etc/voice-clm/config.toml is left as it is;
+#   - the systemd unit is replaced by CLM's (the one it replaces is kept as voice-clm.service.old;
+#     local changes go in "systemctl edit voice-clm");
+#   - an Apache snippet or the product file that differs from CLM's is shown, and replaced (kept as
 #     .bak) unless you say no: the shared login needs them;
-#   - cisco-clm is restarted, apache2 only if Cisco CLM's snippets or www-data's groups changed;
-#   - "cisco-clm check" tells, at the end, whether the shared login answers.
+#   - voice-clm is restarted, apache2 only if CLM's snippets or www-data's groups changed;
+#   - "voice-clm check" tells, at the end, whether the shared login answers.
 #
 # --dry-run: says what each step would do, changes nothing (it may be run as any user).
 
 set -euo pipefail
 
-REPO_URL="https://github.com/darkponay/cisco-clm.git"
-PREFIX=/opt/cisco-clm
+REPO_URL="https://github.com/darkponay/voice-clm.git"
+PREFIX=/opt/voice-clm
 SRC=$PREFIX/src
 VENV=$PREFIX/venv
-STATE=/var/lib/cisco-clm
-ETC=/etc/cisco-clm
+STATE=/var/lib/voice-clm
+ETC=/etc/voice-clm
 CONFIG=$ETC/config.toml
-UNIT=/etc/systemd/system/cisco-clm.service
+UNIT=/etc/systemd/system/voice-clm.service
 APACHE=/etc/apache2
-# cisco-apps, the host's foundation, and the level of it Cisco CLM relies on (cisco-apps'
+# voice-apps, the host's foundation, and the level of it CLM relies on (voice-apps'
 # docs/developers/contract.md, "Levels"): level 8, the library that draws the pages and CUCM's images it
-# uses; from level 6, the shared login; from level 4, Cisco CLM's preset; from level 3, the Debian packages
+# uses; from level 6, the shared login; from level 4, CLM's preset; from level 3, the Debian packages
 # git, ca-certificates, curl and sudo.
-CISCO_APPS=/usr/local/sbin/cisco-apps-update
-CISCO_APPS_LEVEL=8
-CISCO_APPS_CLIENT=/opt/cisco-apps/src/client   # the library, installed in Cisco CLM's own environment
-APPS=/etc/cisco-apps.d
-PRODUCT=$APPS/cisco-clm.toml             # Cisco CLM's product file: the shared login and its menu
-SITE=""                                  # cisco-apps' sites: $SITE (80) and $SITE-ssl (443), as
-                                         # cisco-apps-update --site names them; set by cisco_apps()
-APPS_HOST=""                             # the host's name, as cisco-apps has it (--host)
+VOICE_APPS=/usr/local/sbin/voice-apps-update
+VOICE_APPS_LEVEL=8
+VOICE_APPS_CLIENT=/opt/voice-apps/src/client   # the library, installed in CLM's own environment
+APPS=/etc/voice-apps.d
+PRODUCT=$APPS/voice-clm.toml             # CLM's product file: the shared login and its menu
+SITE=""                                  # voice-apps' sites: $SITE (80) and $SITE-ssl (443), as
+                                         # voice-apps-update --site names them; set by voice_apps()
+APPS_HOST=""                             # the host's name, as voice-apps has it (--host)
 EXAMPLE_HOST_RE='svc\.example\.net'      # the host name written in deploy/apache/*.conf
 EXAMPLE_SITE_RE='\bsvc\b'                # and its sites' name, there too (svc.d/, svc-ssl.d/...)
 
@@ -121,11 +121,11 @@ valid_host() {  # an ASCII host name with at least one dot (the name browsers us
     [[ $1 =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$ ]]
 }
 
-valid_site() {  # the name of cisco-apps' sites (the host's first label)
+valid_site() {  # the name of voice-apps' sites (the host's first label)
     [[ $1 =~ ^[a-z0-9][a-z0-9-]*$ ]]
 }
 
-# ----- 1. the system, cisco-apps and the host's name ----------------------------------
+# ----- 1. the system, voice-apps and the host's name ----------------------------------
 
 check_system() {
     say "Checking the system"
@@ -149,39 +149,39 @@ check_system() {
         fi
     fi
     if [ ! -d /run/systemd/system ]; then
-        [ "$DRY_RUN" = 1 ] || die "systemd is not running here: Cisco CLM runs as a systemd service"
+        [ "$DRY_RUN" = 1 ] || die "systemd is not running here: CLM runs as a systemd service"
         warn "systemd is not running here"
     fi
 }
 
-# cisco-apps: installed first, at the level Cisco CLM relies on; the Debian packages are its own (git
-# included: this script never runs apt-get). The name of its sites, where Cisco CLM's snippets go, is
+# voice-apps: installed first, at the level CLM relies on; the Debian packages are its own (git
+# included: this script never runs apt-get). The name of its sites, where CLM's snippets go, is
 # the one it gives (never worked out here), and so is its host's name.
-cisco_apps() {
-    say "cisco-apps, the host's foundation (the Debian packages, Apache and its sites, CUCM's images): level $CISCO_APPS_LEVEL or later"
-    local first="install or upgrade cisco-apps (level $CISCO_APPS_LEVEL) first"
-    if [ ! -x "$CISCO_APPS" ]; then
-        [ "$DRY_RUN" = 1 ] || die "$first: it is not installed here (cisco-apps' docs/setup.md, \"Install\")"
-        warn "$CISCO_APPS is not there: $first (cisco-apps' docs/setup.md, \"Install\")"
+voice_apps() {
+    say "voice-apps, the host's foundation (the Debian packages, Apache and its sites, CUCM's images): level $VOICE_APPS_LEVEL or later"
+    local first="install or upgrade voice-apps (level $VOICE_APPS_LEVEL) first"
+    if [ ! -x "$VOICE_APPS" ]; then
+        [ "$DRY_RUN" = 1 ] || die "$first: it is not installed here (voice-apps' docs/setup.md, \"Install\")"
+        warn "$VOICE_APPS is not there: $first (voice-apps' docs/setup.md, \"Install\")"
         note "without --dry-run: it stops here"
         return
     fi
     local version older
-    version=$("$CISCO_APPS" --version 2>/dev/null | head -n 1 || true)
-    if "$CISCO_APPS" --require "$CISCO_APPS_LEVEL" >/dev/null 2>&1; then
-        note "${version:-cisco-apps}: installed"
+    version=$("$VOICE_APPS" --version 2>/dev/null | head -n 1 || true)
+    if "$VOICE_APPS" --require "$VOICE_APPS_LEVEL" >/dev/null 2>&1; then
+        note "${version:-voice-apps}: installed"
     else
-        older="$first: Cisco CLM needs its level $CISCO_APPS_LEVEL or later, not ${version:-an older cisco-apps}"
-        older="$older (cisco-apps' docs/setup.md, \"Upgrade\")"
+        older="$first: CLM needs its level $VOICE_APPS_LEVEL or later, not ${version:-an older voice-apps}"
+        older="$older (voice-apps' docs/setup.md, \"Upgrade\")"
         [ "$DRY_RUN" = 1 ] || die "$older"
         warn "$older"
         note "without --dry-run: it stops here"
     fi
-    SITE=$("$CISCO_APPS" --site 2>/dev/null || true)
-    APPS_HOST=$(lower "$("$CISCO_APPS" --host 2>/dev/null || true)")
+    SITE=$("$VOICE_APPS" --site 2>/dev/null || true)
+    APPS_HOST=$(lower "$("$VOICE_APPS" --host 2>/dev/null || true)")
     if ! valid_site "$SITE"; then
-        [ "$DRY_RUN" = 1 ] || die "cisco-apps-update --site names no site ('$SITE'): check cisco-apps' install"
-        warn "cisco-apps-update --site names no site ('$SITE')"
+        [ "$DRY_RUN" = 1 ] || die "voice-apps-update --site names no site ('$SITE'): check voice-apps' install"
+        warn "voice-apps-update --site names no site ('$SITE')"
         SITE=""
         return
     fi
@@ -190,7 +190,7 @@ cisco_apps() {
 
 # The host's name, before anything is changed (the bootstrap file and Apache's snippets are written
 # for it), never asked: once installed, the one of the bootstrap file's web.admin_base_url (another
-# --host is refused); else --host, else cisco-apps' host. Always in lower case.
+# --host is refused); else --host, else voice-apps' host. Always in lower case.
 find_host() {
     say "The host's name"
     local found=""
@@ -206,24 +206,24 @@ find_host() {
     fi
     if [ -n "$found" ]; then
         if [ -n "$HOST" ] && [ "$HOST" != "$found" ]; then
-            die "Cisco CLM is installed for $found (web.admin_base_url in $CONFIG), not $HOST: to move it, edit web.admin_base_url there first"
+            die "CLM is installed for $found (web.admin_base_url in $CONFIG), not $HOST: to move it, edit web.admin_base_url there first"
         fi
         HOST=$found
         note "$HOST (web.admin_base_url in $CONFIG)"
     else
         HOST=${HOST:-$APPS_HOST}
         [ -n "$HOST" ] ||
-            die "no host name: cisco-apps-update --host gives none; give one with --host, e.g. --host svc.example.net"
+            die "no host name: voice-apps-update --host gives none; give one with --host, e.g. --host svc.example.net"
     fi
     valid_host "$HOST" || die "not a full host name: '$HOST' (give one with --host, e.g. --host svc.example.net)"
     if [ -z "$SITE" ]; then
         SITE=${HOST%%.*}
-        note "cisco-apps' sites taken as $SITE and $SITE-ssl (the host's first label) for this dry run"
+        note "voice-apps' sites taken as $SITE and $SITE-ssl (the host's first label) for this dry run"
     fi
     if [ -n "$APPS_HOST" ] && [ "$HOST" != "$APPS_HOST" ]; then
-        warn "cisco-apps' sites $SITE and $SITE-ssl are for $APPS_HOST, Cisco CLM's addresses for $HOST: a ServerAlias of theirs must name $HOST"
+        warn "voice-apps' sites $SITE and $SITE-ssl are for $APPS_HOST, CLM's addresses for $HOST: a ServerAlias of theirs must name $HOST"
     fi
-    note "Cisco CLM's address: https://$HOST/clm/ (the config page; http://$HOST/clm/ redirects there)"
+    note "CLM's address: https://$HOST/clm/ (the config page; http://$HOST/clm/ redirects there)"
 }
 
 # ----- 2. where the code comes from -------------------------------------------
@@ -234,18 +234,18 @@ FROM=clone      # copy: from the repository this script is in; clone: git clone/
 CODE=$SRC       # where the files below are read from (config.example.toml, deploy/...)
 
 find_code() {
-    if [ -f "$CHECKOUT/pyproject.toml" ] && grep -q '^name = "cisco-clm"' "$CHECKOUT/pyproject.toml"; then
+    if [ -f "$CHECKOUT/pyproject.toml" ] && grep -q '^name = "voice-clm"' "$CHECKOUT/pyproject.toml"; then
         FROM=copy
         CODE=$CHECKOUT
     fi
 }
 
 system_user() {
-    say "The cisco-clm system user"
-    if getent passwd cisco-clm >/dev/null 2>&1; then
-        note "cisco-clm exists"
+    say "The voice-clm system user"
+    if getent passwd voice-clm >/dev/null 2>&1; then
+        note "voice-clm exists"
     else
-        run useradd --system --user-group --home-dir "$STATE" --no-create-home --shell /usr/sbin/nologin cisco-clm
+        run useradd --system --user-group --home-dir "$STATE" --no-create-home --shell /usr/sbin/nologin voice-clm
     fi
 }
 
@@ -285,7 +285,7 @@ copy_code() {
         note "would copy $CHECKOUT to $SRC.new with tar"
     else
         # Never the local configuration or data a test checkout may hold (.gitignore): a
-        # config.toml, secrets/, a cisco-clm.db (its secret table holds passwords).
+        # config.toml, secrets/, a voice-clm.db (its secret table holds passwords).
         tar -C "$CHECKOUT" --exclude=.git --exclude=.venv --exclude=__pycache__ --exclude='*.egg-info' \
             --exclude=./build --exclude=./dist --exclude=./config.toml --exclude=./secrets \
             --exclude='*.db' --exclude='*.db-wal' --exclude='*.db-shm' --exclude='*.db.bak*' \
@@ -303,25 +303,25 @@ copy_code() {
 python_env() {
     say "The Python environment: $VENV"
     if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1; then
-        [ "$DRY_RUN" = 1 ] || die "Cisco CLM needs Python 3.11 or later (python3, which cisco-apps installs)"
-        warn "Cisco CLM needs Python 3.11 or later: python3 is missing here, or older"
+        [ "$DRY_RUN" = 1 ] || die "CLM needs Python 3.11 or later (python3, which voice-apps installs)"
+        warn "CLM needs Python 3.11 or later: python3 is missing here, or older"
     fi
     [ -x "$VENV/bin/python" ] || run python3 -m venv "$VENV"
     # pip builds in $SRC: run from there again (a git clone, updated), setuptools reuses its build/ and
     # never removes a file from it, so a module deleted upstream would stay in the wheel.
-    run rm -rf "$SRC/build" "$CISCO_APPS_CLIENT/build"
-    # cisco-apps' library first, from its folder: it is on no package index.
-    run "$VENV/bin/pip" install --quiet --disable-pip-version-check --upgrade "$CISCO_APPS_CLIENT"
+    run rm -rf "$SRC/build" "$VOICE_APPS_CLIENT/build"
+    # voice-apps' library first, from its folder: it is on no package index.
+    run "$VENV/bin/pip" install --quiet --disable-pip-version-check --upgrade "$VOICE_APPS_CLIENT"
     run "$VENV/bin/pip" install --quiet --disable-pip-version-check --upgrade "$SRC"
-    run ln -sfn "$VENV/bin/cisco-clm" /usr/local/bin/cisco-clm
-    note "the command line: sudo -u cisco-clm cisco-clm ... (as the cisco-clm user)"
+    run ln -sfn "$VENV/bin/voice-clm" /usr/local/bin/voice-clm
+    note "the command line: sudo -u voice-clm voice-clm ... (as the voice-clm user)"
 }
 
 # ----- 3. the database and the bootstrap file ---------------------------------
 
 state_dir() {
-    say "The database folder: $STATE (0700, cisco-clm)"
-    run install -d -m 700 -o cisco-clm -g cisco-clm "$STATE"
+    say "The database folder: $STATE (0700, voice-clm)"
+    run install -d -m 700 -o voice-clm -g voice-clm "$STATE"
 }
 
 bootstrap_file() {
@@ -344,29 +344,29 @@ bootstrap_file() {
     } > "$TMP/config.toml"
     note "the database, the socket, and the config page's address: https://$HOST/clm"
     note "(every other setting is set on the config page)"
-    run install -m 640 -o root -g cisco-clm "$TMP/config.toml" "$CONFIG"
+    run install -m 640 -o root -g voice-clm "$TMP/config.toml" "$CONFIG"
 }
 
 # ----- 4. the service -----------------------------------------------------------
 
 service() {
     say "The systemd unit: $UNIT"
-    local unit=$CODE/deploy/systemd/cisco-clm.service
+    local unit=$CODE/deploy/systemd/voice-clm.service
     if [ ! -f "$unit" ]; then
         note "would install $unit (not there yet: the code is cloned first)"
     elif [ -f "$UNIT" ] && cmp -s "$unit" "$UNIT"; then
         note "unchanged"
     else
         if [ -f "$UNIT" ]; then
-            note "replaced by Cisco CLM's version; the old one is kept as $UNIT.old"
-            note "(local changes belong in a drop-in: systemctl edit cisco-clm)"
+            note "replaced by CLM's version; the old one is kept as $UNIT.old"
+            note "(local changes belong in a drop-in: systemctl edit voice-clm)"
             run cp -p "$UNIT" "$UNIT.old"
         fi
         run install -m 644 "$unit" "$UNIT"
     fi
     run systemctl daemon-reload
-    run systemctl enable cisco-clm
-    run systemctl restart cisco-clm
+    run systemctl enable voice-clm
+    run systemctl restart voice-clm
     if [ "$DRY_RUN" = 1 ]; then
         return
     fi
@@ -378,18 +378,18 @@ service() {
         if [ -n "$sock" ]; then
             [ -S "$sock" ] && break
         else
-            systemctl is-active --quiet cisco-clm && break
+            systemctl is-active --quiet voice-clm && break
         fi
         sleep 0.5
     done
-    if { [ -n "$sock" ] && [ ! -S "$sock" ]; } || ! systemctl is-active --quiet cisco-clm; then
-        journalctl -u cisco-clm -n 30 --no-pager || true
-        die "Cisco CLM did not start (above: its last log lines; systemctl status cisco-clm)"
+    if { [ -n "$sock" ] && [ ! -S "$sock" ]; } || ! systemctl is-active --quiet voice-clm; then
+        journalctl -u voice-clm -n 30 --no-pager || true
+        die "CLM did not start (above: its last log lines; systemctl status voice-clm)"
     fi
     note "running, listening on ${sock:-the TCP address of $CONFIG}"
 }
 
-# ----- 5. Apache: Cisco CLM's snippets in cisco-apps' sites ------------------------
+# ----- 5. Apache: CLM's snippets in voice-apps' sites ------------------------
 
 # put NEW DEST: the file NEW at DEST (0644, root). A DEST that differs is shown, and replaced (kept as
 # DEST.bak) unless the admin says no: nobody could log in with an older one. Sets WROTE=1 when it writes DEST.
@@ -403,7 +403,7 @@ put() {
     elif cmp -s "$new" "$dest"; then
         note "$dest: unchanged"
     else
-        note "$dest differs from Cisco CLM's version:"
+        note "$dest differs from CLM's version:"
         diff -u "$dest" "$new" | sed 's/^/      /' | head -n 80 || true
         if ask "Replace $dest (kept as $dest.bak)?" y; then
             run cp -p "$dest" "$dest.bak"
@@ -411,7 +411,7 @@ put() {
             PLACED+=("bak $dest")
             WROTE=1
         else
-            warn "$dest: kept as it is; Cisco CLM's login may not work with it"
+            warn "$dest: kept as it is; CLM's login may not work with it"
         fi
     fi
 }
@@ -431,44 +431,44 @@ place() {
     put "$new" "$dest"
 }
 
-# Only Cisco CLM's own pieces: cisco-apps enabled the modules and the sites, and made their folders.
+# Only CLM's own pieces: voice-apps enabled the modules and the sites, and made their folders.
 apache() {
-    say "Apache: Cisco CLM's snippets in the folders of cisco-apps' sites $SITE (port 80) and $SITE-ssl (port 443)"
+    say "Apache: CLM's snippets in the folders of voice-apps' sites $SITE (port 80) and $SITE-ssl (port 443)"
     local folder
     for folder in "$APACHE/$SITE.d" "$APACHE/$SITE-ssl.d"; do
         if [ ! -d "$folder" ]; then
-            [ "$DRY_RUN" = 1 ] || die "$folder is not there: cisco-apps makes it (its deploy/install.sh)"
-            warn "$folder is not there (cisco-apps makes it): without --dry-run, it stops here"
+            [ "$DRY_RUN" = 1 ] || die "$folder is not there: voice-apps makes it (its deploy/install.sh)"
+            warn "$folder is not there (voice-apps makes it): without --dry-run, it stops here"
         fi
     done
-    if id -nG www-data 2>/dev/null | tr ' ' '\n' | grep -x cisco-clm >/dev/null; then
-        note "www-data is in the cisco-clm group (it opens Cisco CLM's socket)"
+    if id -nG www-data 2>/dev/null | tr ' ' '\n' | grep -x voice-clm >/dev/null; then
+        note "www-data is in the voice-clm group (it opens CLM's socket)"
     else
-        run usermod -aG cisco-clm www-data
+        run usermod -aG voice-clm www-data
         APACHE_CHANGED=1
     fi
     WROTE=0
     PLACED=()
-    place cisco-clm.conf "$APACHE/$SITE.d/cisco-clm.conf"
-    place cisco-clm-ssl.conf "$APACHE/$SITE-ssl.d/cisco-clm-ssl.conf"
+    place voice-clm.conf "$APACHE/$SITE.d/voice-clm.conf"
+    place voice-clm-ssl.conf "$APACHE/$SITE-ssl.d/voice-clm-ssl.conf"
     [ "$WROTE" = 0 ] || APACHE_CHANGED=1
     if [ "$APACHE_CHANGED" = 0 ]; then
         note "nothing changed: apache2 is not restarted"
         return
     fi
     if ! run apache2ctl configtest; then
-        # Cisco CLM shares this Apache: never leave it a configuration it refuses.
+        # CLM shares this Apache: never leave it a configuration it refuses.
         [ ${#PLACED[@]} -gt 0 ] ||
-            die "Apache refuses its configuration (above; not Cisco CLM's snippets: unchanged): apache2 was not restarted"
+            die "Apache refuses its configuration (above; not CLM's snippets: unchanged): apache2 was not restarted"
         take_back
         run apache2ctl configtest || true
-        die "Apache refused Cisco CLM's snippets (above): they were taken back, apache2 was not restarted"
+        die "Apache refused CLM's snippets (above): they were taken back, apache2 was not restarted"
     fi
     run systemctl restart apache2   # a restart, not a reload: www-data's new group
 }
 
 # take_back: Apache refused what put wrote. Each file it replaced comes back from its .bak; each
-# new one is removed (as Cisco UMB's installer does).
+# new one is removed (as UMB's installer does).
 take_back() {
     local entry dest
     for entry in "${PLACED[@]}"; do
@@ -483,49 +483,49 @@ take_back() {
     PLACED=()
 }
 
-# ----- 6. the shared login (cisco-apps) ------------------------------------------
+# ----- 6. the shared login (voice-apps) ------------------------------------------
 
-# Cisco CLM's product file (cisco-apps has Cisco CLM's preset: its name, its address), then
-# cisco-apps-update, which opens the login's private socket to Cisco CLM and fetches CUCM's missing images.
+# CLM's product file (voice-apps has CLM's preset: its name, its address), then
+# voice-apps-update, which opens the login's private socket to CLM and fetches CUCM's missing images.
 shared_login() {
-    say "The shared login, https://$HOST/: Cisco CLM's product file $PRODUCT"
-    local file=$CODE/deploy/cisco-apps/cisco-clm.toml
+    say "The shared login, https://$HOST/: CLM's product file $PRODUCT"
+    local file=$CODE/deploy/voice-apps/voice-clm.toml
     if [ ! -f "$file" ]; then
         note "would write $PRODUCT (not there yet: the code is cloned first)"
     else
         put "$file" "$PRODUCT"
     fi
-    if ! run "$CISCO_APPS"; then
-        warn "cisco-apps-update failed (above): nobody may be able to log in to Cisco CLM yet; run $CISCO_APPS once fixed"
+    if ! run "$VOICE_APPS"; then
+        warn "voice-apps-update failed (above): nobody may be able to log in to CLM yet; run $VOICE_APPS once fixed"
     fi
 }
 
 # ----- 7. the login answers ----------------------------------------------------------
 
-# As Cisco CLM's own user: cisco-apps opens the private socket a few seconds after cisco-apps-update.
+# As CLM's own user: voice-apps opens the private socket a few seconds after voice-apps-update.
 check_login() {
-    say "The shared login, seen from Cisco CLM"
-    local command=("$VENV/bin/cisco-clm" -c "$CONFIG" check) i answer=""
+    say "The shared login, seen from CLM"
+    local command=("$VENV/bin/voice-clm" -c "$CONFIG" check) i answer=""
     if [ "$DRY_RUN" = 1 ]; then
-        printf '    would run: runuser -u cisco-clm --'
+        printf '    would run: runuser -u voice-clm --'
         printf ' %q' "${command[@]}"
         printf '\n'
         return
     fi
     for i in $(seq 1 10); do
-        if answer=$(cd / && runuser -u cisco-clm -- "${command[@]}" 2>&1); then
+        if answer=$(cd / && runuser -u voice-clm -- "${command[@]}" 2>&1); then
             note "it answers"
             return
         fi
         sleep "$CHECK_PAUSE"
     done
     printf '%s\n' "$answer" | sed 's/^/    /'
-    warn "the shared login does not answer Cisco CLM (above): systemctl status cisco-apps"
+    warn "the shared login does not answer CLM (above): systemctl status voice-apps"
 }
 
 main() {
     check_system
-    cisco_apps
+    voice_apps
     find_code
     find_host
     system_user
@@ -540,7 +540,7 @@ main() {
     shared_login
     check_login
     say "Done"
-    note "Log in at https://$HOST/ and choose Cisco Certificate Lifecycle Manager in Navigation. The first time, add"
+    note "Log in at https://$HOST/ and choose Certificate Lifecycle Manager in Navigation. The first time, add"
     note "your servers and certificates (Help > Contents, \"To begin\")."
 }
 

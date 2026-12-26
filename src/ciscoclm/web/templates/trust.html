@@ -1,3 +1,0 @@
-{% extends "ciscoapps/findlist.html" %}
-{#- Trusted Authorities (web/authorities.py): what each trust store lacks, `stores`, above the list of the authorities. -#}
-{% block content %}{{ kit.draw_group(stores) }}{{ super() }}{% endblock %}

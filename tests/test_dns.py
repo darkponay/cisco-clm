@@ -16,11 +16,11 @@ import dns.rrset
 import httpx
 import pytest
 
-from ciscoclm.acme import Challenge
-from ciscoclm.dns import providers
-from ciscoclm.dns.lookup import Caa, DnsError, Lookup, caa_problems, caa_refuses, check_public
-from ciscoclm.dns.providers import PROVIDERS, ProviderError, check_settings
-from ciscoclm.dns.solver import DnsSolver, closest
+from voiceclm.acme import Challenge
+from voiceclm.dns import providers
+from voiceclm.dns.lookup import Caa, DnsError, Lookup, caa_problems, caa_refuses, check_public
+from voiceclm.dns.providers import PROVIDERS, ProviderError, check_settings
+from voiceclm.dns.solver import DnsSolver, closest
 
 NAME, ZONE = "_acme-challenge.a.example.net", "example.net"
 SETTINGS = {

@@ -1,7 +1,7 @@
-# Cisco CLM
+# CLM
 
-**Cisco Certificate Lifecycle Manager**: Cisco CLM renews the certificates of Cisco Unified Communications servers and
-puts them in service.
+**Certificate Lifecycle Manager**: CLM renews the certificates of Cisco Unified Communications servers and puts them in
+service.
 
 Not a Cisco product.
 
@@ -11,18 +11,18 @@ Each Cisco Unified Communications server has certificates, and each certificate 
 authority end soon: Let's Encrypt's last 90 days. Renewing them by hand, server by server, takes hours. One forgotten
 certificate stops logins, phones or calls with other companies.
 
-Cisco CLM does this work every day, for Unified CM, IM and Presence Service, Unity Connection, Expressway and
-Cisco Meeting Server. It is for the administrator of these servers.
+CLM does this work every day, for Unified CM, IM and Presence Service, Unity Connection, Expressway and Cisco Meeting
+Server. It is for the administrator of these servers.
 
 ## What it does
 
 - **Certificates are renewed before their end**, every day at the time you choose. The server makes the new key and the
-  certificate request, an authority signs, and Cisco CLM installs the certificate.
-- **The new certificate is put in service.** Cisco CLM restarts the services that use it, then checks the result on
-  the server.
+  certificate request, an authority signs, and CLM installs the certificate.
+- **The new certificate is put in service.** CLM restarts the services that use it, then checks the result on the
+  server.
 - **You choose who signs**: Let's Encrypt, checked through your DNS provider, or an internal certificate authority that
-  Cisco CLM creates or that you bring.
-- **The other servers trust the new certificate.** Cisco CLM adds its authority to their trust stores first.
+  CLM creates or that you bring.
+- **The other servers trust the new certificate.** CLM adds its authority to their trust stores first.
 - **You can try without risk.** "Check" only reads. "Test Renewal" goes through a renewal and installs nothing.
 - **You see what was done.** Each run is kept, line by line, and an email can tell you what failed.
 - **It stops before it does harm**: when a server is not the one it knows, when a password is refused, when the DNS
@@ -42,21 +42,21 @@ Cisco Meeting Server. It is for the administrator of these servers.
 ## How it works
 
 ```
-administrator's browser ── HTTPS ── Apache ── Cisco CLM ── Cisco Apps (login, time zone) ── CUCM publisher
-                                                  │
-                      ┌───────────────────────────┼───────────────────────────┐
-                      ▼                           ▼                           ▼
-           Unified CM, IM&P, Unity         Expressway-C, -E          Cisco Meeting Server
-           (HTTPS API, SSH)                (HTTPS API)               (MMP: SSH, SFTP)
+administrator's browser ── HTTPS ── Apache ── CLM ── Voice Apps (login, time zone) ── CUCM publisher
+                                               │
+                   ┌───────────────────────────┼───────────────────────────┐
+                   ▼                           ▼                           ▼
+        Unified CM, IM&P, Unity         Expressway-C, -E          Cisco Meeting Server
+        (HTTPS API, SSH)                (HTTPS API)               (MMP: SSH, SFTP)
 
-           signed by: Let's Encrypt (through your DNS provider) or an internal authority
+        signed by: Let's Encrypt (through your DNS provider) or an internal authority
 ```
 
-Cisco CLM connects to the servers with their own administrator accounts. The servers never connect to Cisco CLM, and
-they need no access to the Internet for it. Everything is set on its pages, which look and work like CUCM's own
-administration pages, and is kept in a database.
+CLM connects to the servers with their own administrator accounts. The servers never connect to CLM, and they need no
+access to the Internet for it. Everything is set on its pages, which look and work like CUCM's own administration pages,
+and is kept in a database.
 
-It is installed by [Cisco Apps](https://github.com/darkponay/cisco-apps), next to the other applications of the same
+It is installed by [Voice Apps](https://github.com/darkponay/voice-apps), next to the other applications of the same
 server, and shares their login page and their menu.
 
 ## Documentation
@@ -73,7 +73,7 @@ The pages have their own help: **Help > Contents**, and **Help > This Page**.
 
 ## Status
 
-> Cisco CLM 0.3.0. The connections to real servers of each product, and the reading of their certificates, work. "Test
+> CLM 0.3.0. The connections to real servers of each product, and the reading of their certificates, work. "Test
 > Renewal" passed on a real Unity Connection, with Let's Encrypt's test service. No certificate has been
 > installed on a real server yet: begin with a test server, and read
 > [what was not tested](docs/develop.md#not-tested).

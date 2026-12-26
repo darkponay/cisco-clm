@@ -1,49 +1,49 @@
-# Set up Cisco CLM
+# Set up CLM
 
 The examples use `svc.example.net` for the server. Put your own name in its place.
 
 ## Before you begin
 
-- Cisco Apps is installed on the server and set up:
-  https://github.com/darkponay/cisco-apps, version 1.3.0 or later (its
-  [Set up](https://github.com/darkponay/cisco-apps/blob/main/docs/setup.md)).
+- Voice Apps is installed on the server and set up:
+  https://github.com/darkponay/voice-apps, version 1.3.0 or later (its
+  [Set up](https://github.com/darkponay/voice-apps/blob/main/docs/setup.md)).
 - You have an administrator account on each server whose certificates you want to renew:
 
-  | Server | Account | Cisco CLM uses it for |
+  | Server | Account | CLM uses it for |
   |---|---|---|
   | Unified CM, IM and Presence Service, Unity Connection | the platform administrator (the account of Cisco Unified OS Administration and of the command line) | the certificate requests, the certificates, the trust stores, the restart of services |
   | the same, only for CallManager, TVS, CAPF and the other certificates used by feature services | an application user with the role Standard CCM Super Users | the restart of these services (Cisco Unified Serviceability) |
   | Expressway | an administrator with the access level Read-write, Web access and API access | the certificate requests, the certificates, the trusted CAs, the restart |
   | Meeting Server | an administrator of the MMP | the certificate requests, the files, the services |
 
-  An account for Cisco CLM alone on each server makes its actions visible in that server's audit log.
+  An account for CLM alone on each server makes its actions visible in that server's audit log.
 - You know who signs the certificates:
   - **Let's Encrypt**: you have an access key of the DNS provider that holds your domains, Cloudflare, DigitalOcean,
     Gandi, Infomaniak or OVHcloud, or a DNS server that takes signed updates (RFC 2136). For another provider, see
     [Use a DNS provider that is not in the list](use.md#use-a-dns-provider-that-is-not-in-the-list).
-  - **An internal authority**: Cisco CLM can create it. Every system that connects to the servers must then trust its
-    root certificate.
+  - **An internal authority**: CLM can create it. Every system that connects to the servers must then trust its root
+    certificate.
 - The firewall lets this server reach the others: see the [ports](reference.md#network).
 - Unified CM, IM and Presence Service and Unity Connection have release 14 or later. Expressway has X14.3 or later.
 
 ## Install
 
-1. Open Cisco Apps Administration, `https://svc.example.net/cisco-apps/`, then **Software Upgrades > Install/Upgrade**.
+1. Open Voice Apps Administration, `https://svc.example.net/voice-apps/`, then **Software Upgrades > Install/Upgrade**.
 2. Paste this link, then **Next**:
 
-   `https://github.com/darkponay/cisco-clm`
+   `https://github.com/darkponay/voice-clm`
 
 3. The page says what it found. Click **Install**, and wait for "Installation Status" to say "Installation successful:
-   Cisco Certificate Lifecycle Manager 0.3.0 is installed and running." (with the version you install). You may leave
-   the page meanwhile: the installation goes on.
+   Certificate Lifecycle Manager 0.3.0 is installed and running." (with the version you install). You may leave the page
+   meanwhile: the installation goes on.
 
 The first installation restarts Apache: every application of the server is unreachable for a few seconds.
 
-Cisco CLM is then in the **Navigation** menu, as "Cisco Certificate Lifecycle Manager". Nothing else is to be done on
-the server, and nothing is asked: the host's name, the login, the administrators, the connection to CUCM and the time
-zone are Cisco Apps'.
+CLM is then in the **Navigation** menu, as "Certificate Lifecycle Manager". Nothing else is to be done on the server,
+and nothing is asked: the host's name, the login, the administrators, the connection to CUCM and the time zone are Voice
+Apps'.
 
-The same on the server's command line, as root: `cisco-apps-install https://github.com/darkponay/cisco-clm`
+The same on the server's command line, as root: `voice-apps-install https://github.com/darkponay/voice-clm`
 
 (What the installer does: [reference](reference.md#what-the-installer-does). By hand, for development:
 [develop](develop.md#install-by-hand).)
@@ -52,12 +52,11 @@ The same on the server's command line, as root: `cisco-apps-install https://gith
 
 ### 1. Stop the daily renewal while you set up
 
-The daily renewal is on from the start. Without this step, the next night, Cisco CLM renews the certificates you
-added that are due, and restarts their services. A certificate signed by another authority than the one you choose is
-due at once.
+The daily renewal is on from the start. Without this step, the next night, CLM renews the certificates you added that
+are due, and restarts their services. A certificate signed by another authority than the one you choose is due at once.
 
-1. Open `https://svc.example.net/`, choose "Cisco Certificate Lifecycle Manager" in **Navigation**, and log in with your
-   CUCM account. The About page opens.
+1. Open `https://svc.example.net/`, choose "Certificate Lifecycle Manager" in **Navigation**, and log in with your CUCM
+   account. The About page opens.
 2. Open **System > Renewal Schedule**. Set **Daily Renewal** to "Disabled", then click **Save**. The Status box says
    "Update successful".
 
@@ -127,7 +126,7 @@ Add each server by its own address: the publisher and each subscriber, each Expr
 
 ## Check that it works
 
-1. On the server, as root: `sudo -u cisco-clm cisco-clm check`. The "Login" line says "cisco-apps answers", and the
+1. On the server, as root: `sudo -u voice-clm voice-clm check`. The "Login" line says "voice-apps answers", and the
    "Database" line ends with "OK".
 2. Open **Certificates > Certificate**. Each certificate shows "Valid" and the days left.
 3. The day after, open **Runs > Run History**. A renewal started by "Schedule" is there, "Successful".
@@ -137,46 +136,46 @@ If something is wrong: [Troubleshoot](troubleshoot.md).
 ## Upgrade
 
 The same as the installation, with the same link: **Software Upgrades > Install/Upgrade**, or, as root on the server,
-`cisco-apps-install https://github.com/darkponay/cisco-clm`. The page shows the version installed and the one it found.
+`voice-apps-install https://github.com/darkponay/voice-clm`. The page shows the version installed and the one it found.
 
 - **What stays**: the settings, the servers, the certificates and the history of the runs, and
-  `/etc/cisco-clm/config.toml`.
-- **What restarts**: Cisco CLM. Its pages do not answer for a few seconds, and nobody is logged out. Apache restarts
-  only when Cisco CLM's Apache files changed: every application of the server is then unreachable for a few seconds.
+  `/etc/voice-clm/config.toml`.
+- **What restarts**: CLM. Its pages do not answer for a few seconds, and nobody is logged out. Apache restarts only when
+  CLM's Apache files changed: every application of the server is then unreachable for a few seconds.
 - **What is cut**: a run in progress, and the next run would have to finish it. Look at **Runs > Run History** first,
   and wait until no run is in progress.
-- **If the new version needs a newer Cisco Apps**, the page says so, and nothing is changed:
-  [upgrade Cisco Apps](https://github.com/darkponay/cisco-apps/blob/main/docs/setup.md#upgrade) first.
+- **If the new version needs a newer Voice Apps**, the page says so, and nothing is changed:
+  [upgrade Voice Apps](https://github.com/darkponay/voice-apps/blob/main/docs/setup.md#upgrade) first.
 - **If the new version does not run**, the one before comes back by itself:
-  [Backups and the way back](https://github.com/darkponay/cisco-apps/blob/main/docs/reference.md#backups-and-the-way-back).
+  [Backups and the way back](https://github.com/darkponay/voice-apps/blob/main/docs/reference.md#backups-and-the-way-back).
 
 ## Uninstall
 
-On the server, as root. These commands remove only what is Cisco CLM's: first its service, then its Apache files and its
-place in the menu, then its files and its user.
+On the server, as root. These commands remove only what is CLM's: first its service, then its Apache files and its place
+in the menu, then its files and its user.
 
 ```bash
-systemctl disable --now cisco-clm                # stopped, and no longer started at boot
-site=$(cisco-apps-update --site)                 # the sites' folders: <site>.d/ and <site>-ssl.d/
-rm -f /etc/apache2/$site.d/cisco-clm.conf /etc/apache2/$site.d/cisco-clm.conf.bak
-rm -f /etc/apache2/$site-ssl.d/cisco-clm-ssl.conf /etc/apache2/$site-ssl.d/cisco-clm-ssl.conf.bak
-rm -f /etc/cisco-apps.d/cisco-clm.toml /etc/cisco-apps.d/cisco-clm.toml.bak
-gpasswd -d www-data cisco-clm                    # Apache no longer opens Cisco CLM's socket
+systemctl disable --now voice-clm                # stopped, and no longer started at boot
+site=$(voice-apps-update --site)                 # the sites' folders: <site>.d/ and <site>-ssl.d/
+rm -f /etc/apache2/$site.d/voice-clm.conf /etc/apache2/$site.d/voice-clm.conf.bak
+rm -f /etc/apache2/$site-ssl.d/voice-clm-ssl.conf /etc/apache2/$site-ssl.d/voice-clm-ssl.conf.bak
+rm -f /etc/voice-apps.d/voice-clm.toml /etc/voice-apps.d/voice-clm.toml.bak
+gpasswd -d www-data voice-clm                    # Apache no longer opens CLM's socket
 apache2ctl configtest && systemctl restart apache2
-cisco-apps-update                                # "Navigation" no longer lists Cisco CLM
-cp -a /var/lib/cisco-clm /root/cisco-clm.saved   # only if the database may be needed again
-chown -R root:root /root/cisco-clm.saved         # (its user's number may be given to another user)
-rm -f /etc/systemd/system/cisco-clm.service /etc/systemd/system/cisco-clm.service.old
-rm -rf /etc/systemd/system/cisco-clm.service.d   # your changes made with "systemctl edit cisco-clm", if any
+voice-apps-update                                # "Navigation" no longer lists CLM
+cp -a /var/lib/voice-clm /root/voice-clm.saved   # only if the database may be needed again
+chown -R root:root /root/voice-clm.saved         # (its user's number may be given to another user)
+rm -f /etc/systemd/system/voice-clm.service /etc/systemd/system/voice-clm.service.old
+rm -rf /etc/systemd/system/voice-clm.service.d   # your changes made with "systemctl edit voice-clm", if any
 systemctl daemon-reload
-rm -f /usr/local/bin/cisco-clm
-rm -rf /opt/cisco-clm /etc/cisco-clm /var/lib/cisco-clm
-rm -rf /var/backups/cisco-apps/cisco-clm         # Cisco Apps' copy of the previous version and of its database
-userdel cisco-clm                                # and its group, cisco-clm (www-data left it above)
+rm -f /usr/local/bin/voice-clm
+rm -rf /opt/voice-clm /etc/voice-clm /var/lib/voice-clm
+rm -rf /var/backups/voice-apps/voice-clm         # Voice Apps' copy of the previous version and of its database
+userdel voice-clm                                # and its group, voice-clm (www-data left it above)
 ```
 
-- **The database** goes with `/var/lib/cisco-clm`. It holds passwords and private keys: keep a copy as private as the
+- **The database** goes with `/var/lib/voice-clm`. It holds passwords and private keys: keep a copy as private as the
   original. Only root can read `/root`.
-- If `database.path`, in `/etc/cisco-clm/config.toml`, names another folder, copy or delete that database by hand.
-- **What is shared stays**: Cisco Apps, its Apache sites, CUCM's images, the other applications and the Debian packages.
+- If `database.path`, in `/etc/voice-clm/config.toml`, names another folder, copy or delete that database by hand.
+- **What is shared stays**: Voice Apps, its Apache sites, CUCM's images, the other applications and the Debian packages.
 - **The certificates** installed on the servers stay until they expire: after this, nobody renews them.

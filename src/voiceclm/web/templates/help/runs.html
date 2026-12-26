@@ -1,0 +1,35 @@
+<h2>Run History</h2>
+<p>Runs > Run History lists what CLM did, the latest first, for a little over a year: the daily renewals (started by
+Schedule) and the runs started on these pages. One run at a time: another one is refused until it has ended.</p>
+
+<h3>Runs</h3>
+<dl>
+  <dt>Renewal</dt>
+  <dd>Renews what is due. "Renew now": one certificate, whatever time it has left. "Test": every step but the
+    installation.</dd>
+  <dt>Certificate check</dt>
+  <dd>Reads the certificates and the trust stores.</dd>
+  <dt>Trust update</dt>
+  <dd>Changes the trust stores (<a href="{{ help_url }}/trusted-authorities">Trusted Authorities</a>).</dd>
+</dl>
+
+<h3>Results</h3>
+<dl>
+  <dt>Successful, with warnings</dt>
+  <dd>Everything was done, but something needs a look.</dd>
+  <dt>Failed</dt>
+  <dd>At least one certificate or server failed. The others were not affected.</dd>
+  <dt>Interrupted</dt>
+  <dd>CLM stopped during the run. The next one goes on from there: a certificate already signed is not asked for
+    twice.</dd>
+</dl>
+
+<h3>Run Details</h3>
+<p>The page of a run shows how it ended for each certificate, then everything it did, line by line. While the run lasts, the page
+follows it; the run goes on if you leave or log out. Those automatic loads do not keep your session open.</p>
+
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="{{ help_url }}/renewal-schedule">Renewal Schedule</a></li>
+  <li><a href="{{ help_url }}/email-notifications">Email Notifications</a></li>
+</ul>
