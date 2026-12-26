@@ -1,19 +1,12 @@
 <h2>Renewal Schedule</h2>
-<p>System > Renewal Schedule sets when Cisco CLM renews certificates by itself. The page works as every settings page (see
-<a href="{{ help_url }}/settings-pages">How the Settings Pages Work</a>), and applies to the next run without a restart.</p>
+<p>System > Renewal Schedule sets when Cisco CLM renews certificates by itself. Its buttons are described in
+<a href="{{ help_url }}/settings-pages">How the Settings Pages Work</a>.</p>
+{%- import "ciscoapps/fields.html" as kit with context %}
+{%- for legend, fields, _parameters in settings.renewal.groups %}
 
-<h3>Fields</h3>
-<dl>
-  <dt>Daily Renewal</dt>
-  <dd>Yes: every day, Cisco CLM reads every certificate that has Renew Automatically, and renews the ones that are due.
-    No: only the runs you start.</dd>
-  <dt>Time of Day (required)</dt>
-  <dd>When the daily run starts, in this server's time zone, set for all its applications on Cisco Apps Administration
-    (Navigation). Services restart when a certificate is renewed: choose a quiet hour.</dd>
-  <dt>Renew Before the End (days, required)</dt>
-  <dd>A certificate is due when it has fewer days left than this. Let's Encrypt's certificates last 90 days: 30 leaves a
-    month to repair what prevents a renewal. A certificate may have its own number on its page.</dd>
-</dl>
+<h3>{{ legend }}</h3>
+{{ kit.descriptions(fields) }}
+{%- endfor %}
 
 <h3>When is a certificate renewed?</h3>
 <p>When it nears its end, when another authority than the one chosen signed it, or when a name was added on its page since the

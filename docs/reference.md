@@ -11,14 +11,14 @@ only where it comes from.
 
 | Page | Field | Setting | Default | Values |
 |---|---|---|---|---|
-| **System > Renewal Schedule** | Daily Renewal | `renewal.enabled` | Yes | Yes or No |
+| **System > Renewal Schedule** | Daily Renewal | `renewal.enabled` | Enabled | Enabled or Disabled |
 | | Time of Day | `renewal.time` | 03:30 | a time like 03:30, in the time zone set on Cisco Apps Administration |
-| | Renew Before the End (days) | `renewal.days_before` | 30 | 1 to 80 |
-| **System > Let's Encrypt Settings** | Let's Encrypt Service | `acme.directory` | Production | Production, or Test (staging): its certificates are trusted by nobody, and nothing is installed |
-| | Subscriber Agreement Accepted | `acme.terms_agreed` | No | Yes or No |
+| | Renew Before the End | `renewal.days_before` | 30 | 1 to 80 days |
+| **System > Let's Encrypt Settings** | Let's Encrypt Service | `acme.directory` | Production | Production, or Test (nothing is installed): Let's Encrypt's staging service, whose certificates are trusted by nobody |
+| | Subscriber Agreement Accepted | `acme.terms_agreed` | not checked | checked or not |
 | | Contact Address | `acme.contact` | empty | an email address |
 | | DNS Servers | `acme.dns_servers` | empty: this server's own | IP addresses, one per line |
-| | DNS Propagation (seconds) | `acme.propagation_seconds` | 900 | 60 to 3600 |
+| | DNS Propagation | `acme.propagation_seconds` | 900 | 60 to 3600 seconds |
 | | Preferred Root | `acme.preferred_chain` | empty: the one Let's Encrypt proposes | the common name of a root certificate |
 | **System > Email Notifications** | Send an Email | `notify.when` | Never | Never; On warnings and failures; On changes, warnings and failures; After every run |
 | | To | `notify.recipients` | empty | email addresses, one per line |
@@ -29,11 +29,13 @@ only where it comes from.
 | | Mail Account | `notify.username` | empty: no login | the account's name |
 | | Mail Account Password | | not set | the password of this account |
 
-- Under each field, "Value:" tells where the value comes from: "database" or "default".
+- The page shows each default beside its field, as the **Suggested Value**.
 - A change applies to the next run, without a restart.
 - The values are checked before they are saved.
 - A save over another administrator's newer change is refused.
-- **Revert to the Default Value**, next to a field, takes the default back at the next **Save**.
+- **Set to Default** puts the suggested values on the page. What has none stays as it is: the agreement, the addresses,
+  the DNS servers, the mail server and its account. Nothing is saved before **Save**.
+- A value equal to its default is not kept in the database: if a later version has a better default, you get it.
 - The servers, the certificates, the authorities and the DNS accounts are in the same database, with pages of their own.
 
 The connection to CUCM, the administrators and the time zone are set once for all the applications, on Cisco Apps
@@ -96,7 +98,7 @@ Cisco CLM renews these certificates. A new certificate's page proposes the servi
 - **Meeting Server**: RSA 2048 only. Its files are `NAMEa` and `NAMEb` in turn: `.key`, `.csr`, `.crt`, `-fchain.pem`
   (the certificate and its chain), and `-c2w.pem` (what Call Bridge and Web Bridge trust of each other). Its request
   takes no space in the organization, locality and the like.
-- **Renew Before the End (days)** of one certificate: 80 at most for Let's Encrypt, 3650 for an internal authority.
+- **Renew Before the End** of one certificate: 80 days at most for Let's Encrypt, 3650 for an internal authority.
 - **Internal authorities**: RSA 4096. The root lasts 30 years, the issuing certificate 15 years, the servers'
   certificates 825 days by default (1 to 3650), and never longer than the issuing certificate.
 
@@ -123,8 +125,8 @@ The steps for one certificate:
    If no name server of the domain answers it directly, what the DNS servers set see counts.
 4. The authority signs. Cisco CLM checks that the certificate has the names wanted and matches the request.
 5. The server itself, the ones selected in **Also Trusted By**, and all the Expressways receive the authority.
-6. The certificate is installed. If **Put in Service** is Yes, the services restart, on the publisher first, then on the
-   servers of **Also Restart On**.
+6. The certificate is installed. If **Put in Service** is checked, the services restart, on the publisher first, then on
+   the servers of **Also Restart On**.
 7. Cisco CLM reads the result: the certificate that the server presents (tomcat, Expressway), or the one that it has
    installed (the others). On a Meeting Server, it is the file that the services are set to use.
 
@@ -267,8 +269,8 @@ The login page, the sessions and the two sites of Apache are Cisco Apps':
 
 Cisco Apps runs `deploy/install.sh`, as root. In this order:
 
-1. It stops before any change if the server does not run Debian 13, or if Cisco Apps is missing or older than level 7
-   (`cisco-apps-update --require 7`).
+1. It stops before any change if the server does not run Debian 13, or if Cisco Apps is missing or older than level 8
+   (`cisco-apps-update --require 8`).
 2. It creates the system user `cisco-clm`.
 3. It copies the code to `/opt/cisco-clm/src`. It installs Cisco Apps' library and Cisco CLM in `/opt/cisco-clm/venv`:
    their Python libraries come from PyPI. It links `/usr/local/bin/cisco-clm`.

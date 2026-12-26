@@ -25,13 +25,13 @@ On Windows, the same with `.venv\Scripts\` in place of `.venv/bin/`.
 
 ## The code
 
-The pages follow
-[Cisco Apps' rules for pages](https://github.com/darkponay/cisco-apps/blob/main/docs/developers/pages.md), and the
-installation [its contract](https://github.com/darkponay/cisco-apps/blob/main/docs/developers/contract.md). The login,
-the header, the logout and the end of a session are Cisco Apps' library, `ciscoapps_client`.
+Cisco Apps' library, `ciscoapps_client`, draws the pages and does the login, the logout and the end of a session.
+Cisco CLM describes its fields, columns, buttons and messages, and has no style sheet and no script. How to make a page:
+[Cisco Apps' rules for pages](https://github.com/darkponay/cisco-apps/blob/main/docs/developers/pages.md). The
+installation follows [its contract](https://github.com/darkponay/cisco-apps/blob/main/docs/developers/contract.md).
 
-The settings pages and the installer are nearly the same code in Cisco PDM, Cisco UMB, Cisco PRC, Cisco CLM and Cisco
-STM: a correction made in one belongs in the others too.
+The installer is nearly the same code in Cisco PDM, Cisco UMB, Cisco PRC, Cisco CLM and Cisco STM: a correction made in
+one belongs in the others too.
 
 | File | What it does |
 |---|---|
@@ -43,7 +43,9 @@ STM: a correction made in one belongs in the others too.
 | `src/ciscoclm/clients.py` | makes the clients of a run: the tests replace this class |
 | `src/ciscoclm/inventory.py`, `history.py`, `store.py` | the servers and certificates, the runs, the database |
 | `src/ciscoclm/config.py`, `status.py`, `notify.py`, `server.py`, `cli.py` | the settings, the state of a certificate, the emails, the service, the commands |
-| `src/ciscoclm/web/` | the pages. `onlinehelp.py` and `templates/help/`: the online help |
+| `src/ciscoclm/web/views.py` | the application's name, its menus, the table of contents of the online help, the About page |
+| `src/ciscoclm/web/settings.py`, `servers.py`, `certificates.py`, `authorities.py`, `dnsaccounts.py`, `runs.py` | the pages, one file for each menu entry (`authorities.py` has the trusted authorities too); `common.py`: what they share |
+| `src/ciscoclm/web/templates/` | `help/`, one template per topic, and the two pages that need more than the library's templates: `authority.html` (the root key's own form) and `trust.html` (the trust stores above the list) |
 | `deploy/` | the installer, the service, Apache's two files, the product file |
 | `tests/fakenet.py` | servers, Let's Encrypt and a DNS in memory, for the tests of the engine and of the pages |
 
@@ -53,8 +55,9 @@ Rules to keep:
   there never changes.
 - **A DNS provider**: add its class in `dns/providers.py`, and its entry in `PROVIDERS`. The page and its fields come
   from the class.
-- **The help**: a topic is a file of `templates/help/`, listed in `SECTIONS` of `onlinehelp.py`.
-- **CUCM's images**: the pages use only the ones listed in `web/theme.py`, which Cisco Apps provides.
+- **The help**: a topic is a file of `templates/help/`, listed in the `Help` of `views.py`. What a field is for is
+  written once, in the `help` of its `Field`: the topics show it.
+- **The look**: a change of the look belongs in the library. It alone names CUCM's images, which Cisco Apps provides.
 - **The language**: the pages and the help are in English only.
 
 ## Install by hand

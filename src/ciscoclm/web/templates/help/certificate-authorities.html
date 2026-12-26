@@ -2,27 +2,27 @@
 <p>Certificates > Certificate Authority lists the internal authorities: yours, not public ones. Each has two certificates: a
 <b>root</b>, which the other systems must trust, and an <b>issuing</b> one, signed by the root, which signs the servers'
 certificates. Let's Encrypt is not listed: it is always offered.</p>
+<p>Give the root certificate (Download, on the authority's page) to every system that must accept its certificates: computers,
+Jabber and Webex clients, phones (through CUCM), other servers.</p>
+{%- import "ciscoapps/fields.html" as kit with context %}
 
-<h3>Add New</h3>
-<dl>
-  <dt>Create a new authority</dt>
-  <dd>Cisco CLM makes both certificates and their keys. Give the root certificate to every system that must accept its
-    certificates: computers, Jabber and Webex clients, phones (through CUCM), other servers.</dd>
-  <dt>Bring in an authority made elsewhere</dt>
-  <dd>Paste the root certificate, the issuing certificate, and the issuing certificate's private key.</dd>
-</dl>
+<h3>Certificate Authority Information</h3>
+{{ kit.descriptions(authority.information) }}
+{%- for word, fields in authority.ways %}
+
+<h3>{{ word }}</h3>
+{{ kit.descriptions(fields) }}
+{%- endfor %}
 
 <h3>The keys</h3>
 <p>The issuing key stays in Cisco CLM's database: it signs at each renewal. The <b>root key</b> is needed again only to replace
-the issuing certificate. Download the Root Key gives it to you encrypted with a passphrase you choose; keep the file offline,
-check that it opens, then Delete the Root Key takes it off this server. Someone who steals this server's database could then
-sign with the issuing key only.</p>
-
-<h3>Validity of Its Certificates</h3>
-<p>How many days the certificates it signs last from now on. Apple's systems refuse more than 825 days.</p>
+the issuing certificate. Download the Root Key gives it to you; keep the file offline, check that it opens, then Delete the Root
+Key takes it off this server. Someone who steals this server's database could then sign with the issuing key only.</p>
+{{ kit.descriptions([authority.passphrase]) }}
 
 <h3>Delete</h3>
-<p>Possible once no certificate uses the authority. Its keys are deleted for good.</p>
+<p>Asks first. Possible once no certificate uses the authority. Its keys are deleted for good; the certificates that it signed
+stay valid.</p>
 
 <h3>Related Topics</h3>
 <ul>

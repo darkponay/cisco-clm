@@ -231,7 +231,7 @@ class Ovh(Provider):
 class Cloudflare(Provider):
     code, title = "cloudflare", "Cloudflare"
     fields = (ProviderField("token", "API Token", "An API token with the permissions Zone > Zone > Read and Zone > DNS > "
-                                                  "Edit for the domains below.", secret=True),)
+                                                  "Edit for these domains.", secret=True),)
     API = "https://api.cloudflare.com/client/v4/zones"
 
     async def _get(self, method: str, path: str, body: Any = None, absent: tuple[int, ...] = ()) -> Any:

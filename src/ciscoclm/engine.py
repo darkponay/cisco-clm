@@ -34,7 +34,7 @@ from ciscoclm import acme, ca, history, notify, pki, trust
 from ciscoclm.acme import AcmeError
 from ciscoclm.certinfo import CertInfo
 from ciscoclm.clients import Clients
-from ciscoclm.config import PRODUCTION, STAGING, Config
+from ciscoclm.config import PRODUCTION, STAGING, Config, NotifyConfig
 from ciscoclm.devices.cms import choose_slot, ordered, slot_files
 from ciscoclm.devices.errors import DeviceAuthError, DeviceError, DeviceUnreachable
 from ciscoclm.devices.expressway import Subject
@@ -171,7 +171,8 @@ class Engine:
                  clients: Callable[[Inventory], Clients] = Clients,
                  installed: Callable[[Server, Certificate, CertInfo], None] = lambda *_: None,
                  sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
-                 send: Callable[..., None] = notify.send) -> None:
+                 send: Callable[..., None] = notify.send,
+                 mail: Callable[[], tuple[NotifyConfig, str]] | None = None) -> None:
         self.store = store
         self.inventory = Inventory(store)
         self.history = History(store)
@@ -180,6 +181,8 @@ class Engine:
         self.on_installed = installed
         self.sleep = sleep
         self.send = send
+        # The mail settings and the password that go together (server.State.mail). Without them: no password.
+        self.mail = mail or (lambda: (self.current().notify, ""))
         self._task: asyncio.Task[None] | None = None
         self.running: int | None = None  # the id of the run in progress
 
@@ -218,13 +221,17 @@ class Engine:
         await self._tell(work)
 
     async def _tell(self, work: _Run) -> None:
-        cfg, run = work.cfg, self.history.run(work.id)
-        if run is None or not notify.wanted(cfg.notify, run):
+        run = self.history.run(work.id)
+        if run is None:
             return
-        message = notify.compose(cfg.notify, run, self.history.events(run.id), cfg.web.admin_base_url)
         try:
-            await asyncio.to_thread(self.send, cfg.notify, self.store.secret(notify.SMTP_PASSWORD) or "", message)
-            self.history.event(run.id, "info", "", f"Email sent to {', '.join(cfg.notify.recipients)}")
+            # As saved now, not when the run started: the server and its password may have changed meanwhile.
+            cfg, password = self.mail()
+            if not notify.wanted(cfg, run):
+                return
+            message = notify.compose(cfg, run, self.history.events(run.id), work.cfg.web.admin_base_url)
+            await asyncio.to_thread(self.send, cfg, password, message)
+            self.history.event(run.id, "info", "", f"Email sent to {', '.join(cfg.recipients)}")
         except notify.NotifyError as exc:
             log.warning("no email sent for run %d: %s", run.id, exc)
             self.history.event(run.id, "warning", "", f"No email sent: {exc}")

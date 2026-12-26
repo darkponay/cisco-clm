@@ -22,13 +22,13 @@ from pathlib import Path
 import ciscoapps_client
 import uvicorn
 from ciscoapps_client import COOKIE
+from ciscoapps_client.reading import read
 from ciscoapps_client.testing import PUBLISHER, FakeCiscoApps
 from starlette.testclient import TestClient
 
 from ciscoclm import cli
 from ciscoclm import server as server_module
 from ciscoclm.config import PAGE_SETTINGS
-from tests.test_settings_web import form_of, words
 
 ROOT = Path(__file__).resolve().parents[1]
 INSTALL = ROOT / "deploy" / "install.sh"
@@ -82,6 +82,12 @@ def served(monkeypatch, during):
     monkeypatch.setattr(uvicorn, "Server", Server)
 
 
+def press(client, page, **typed):
+    """“Save”, through Apache: the public address of the form, /clm/..., is the service's /ui/..."""
+    client.path = lambda url: url.replace(BASE, "/ui")
+    return page.press(client, "Save", headers=ORIGIN, **typed)
+
+
 def ready(client) -> dict:
     """/health, once the service has asked cisco-apps for its settings (its first job)."""
     for _ in range(500):
@@ -118,16 +124,14 @@ def test_a_fresh_install_from_the_installers_file_to_an_administrator_on_the_con
         assert client.get("/ui/about").headers["location"] == f"{SITE}/?app=cisco-clm"  # the host's login page
         client.cookies.set(COOKIE, fake.log_in("jdupont", "Jeanne Dupont"), domain=HOST, path="/")
         about = client.get("/ui/about")
-        assert about.status_code == 200 and "Cisco Certificate Lifecycle Manager" in words(about)
-        assert "<b>Jeanne Dupont</b>" in about.text
-        page = client.get("/ui/servers/new", params={"kind": "cucm"})
-        form = form_of(page)
-        saved = client.post("/ui/servers/new?kind=cucm", headers=ORIGIN, data={
-            **form, "name": "cucm-pub", "host": PUBLISHER, "username": "admin", "password": OS_PASSWORD})
-        assert saved.status_code == 303, words(saved)
-        page = client.get("/ui/settings/renewal")
-        saved = client.post("/ui/settings/renewal/save", data={**form_of(page), "renewal-time": "22:05"}, headers=ORIGIN)
-        assert saved.status_code == 303
+        assert about.status_code == 200 and "jdupont" in read(about).root.text
+        assert "Certificates: none managed yet" in read(about).root.text
+        page = read(client.get("/ui/servers/new", params={"kind": "cucm"}))
+        saved = press(client, page, name="cucm-pub", host=PUBLISHER, username="admin", password=OS_PASSWORD,
+                      password_confirm=OS_PASSWORD)
+        assert saved.status_code == 303, saved.status
+        saved = press(client, read(client.get("/ui/settings/renewal")), renewal_time="22:05")
+        assert saved.status_code == 303, saved.status
         for path in ("/ui/servers", "/ui/servers/1", "/ui/settings/renewal"):
             page = client.get(path)
             assert page.status_code == 200, path

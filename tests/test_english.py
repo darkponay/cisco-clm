@@ -1,8 +1,5 @@
-"""English everywhere, as in Cisco PDM (the user's choice), except what the users receive: the
-config site, the command line and the jobs' messages are written in English in the code and the
-templates, without a translation layer. Only the end-user texts have other languages (the emails
-and the answers to email to voicemail, in each user's Unity Connection language): um/texts.py,
-tests/test_texts.py."""
+"""English everywhere: the pages, the command line and the jobs' messages are written in English in the code and the templates,
+without a translation layer."""
 
 from __future__ import annotations
 
@@ -14,17 +11,12 @@ import jinja2
 from jinja2 import nodes
 
 from ciscoclm.plural import plural
-from ciscoclm.web.onlinehelp import HELP_DIR
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "ciscoclm"
 TEMPLATES = SRC / "web" / "templates"
 # What the translation layer marked texts with, in the code and the templates.
 MARKERS = {"_", "N_", "gettext", "ngettext", "npgettext", "pgettext", "page_language"}
-# The one module with texts in several languages: what the users receive.
-END_USER_TEXTS = "um/texts.py"
 LANGUAGES = {"en", "fr", "de", "es"}
-# The bridge set aside (src/ciscoclm/bridge/, removed with its modules): its emails' texts.
-SET_ASIDE = {"bridge/mime.py"}
 
 
 def test_the_translation_layer_is_gone():
@@ -33,10 +25,10 @@ def test_the_translation_layer_is_gone():
     assert not (SRC / "locale").exists() and not (SRC / "i18n.py").exists()
 
 
-def test_the_online_help_is_in_english_only():
-    # One language: the topics are help/<topic>.html, with no folder per language (no en, fr, de or es).
-    # The folder's contents: tests/test_help.py (test_every_topic_is_a_template_of_help).
-    assert HELP_DIR == "help"
+def test_the_templates_are_the_help_and_two_pages():
+    """The pages are drawn by cisco-apps' library: two of them need a little more than it does. The help is in one language: its
+    topics are help/<topic>.html, with no folder per language (tests/test_help.py)."""
+    assert sorted(p.name for p in TEMPLATES.iterdir()) == ["authority.html", "help", "trust.html"]
 
 
 def called(tree: ast.AST) -> list[tuple[str, int]]:
@@ -73,9 +65,8 @@ def text_tables(tree: ast.AST) -> list[int]:
             and len({k.value for k in node.keys if isinstance(k, ast.Constant)} & LANGUAGES) >= 2]
 
 
-def test_only_the_end_user_texts_come_in_other_languages():
-    found = [f"{name}:{line}" for path in SRC.rglob("*.py")
-             if (name := path.relative_to(SRC).as_posix()) not in {END_USER_TEXTS, *SET_ASIDE}
+def test_no_text_comes_in_other_languages():
+    found = [f"{path.relative_to(SRC).as_posix()}:{line}" for path in SRC.rglob("*.py")
              for line in text_tables(ast.parse(path.read_text(encoding="utf-8")))]
     assert found == []
     # The check sees a table of texts by language.

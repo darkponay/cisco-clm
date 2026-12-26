@@ -1,21 +1,12 @@
 <h2>Email Notifications</h2>
 <p>System > Email Notifications sets when Cisco CLM sends an email after a run, to whom, and through which mail server. The
-page works as every settings page (see <a href="{{ help_url }}/settings-pages">How the Settings Pages Work</a>), and applies to the next run
-without a restart.</p>
+buttons Save and Set to Default are described in <a href="{{ help_url }}/settings-pages">How the Settings Pages Work</a>.</p>
+{%- import "ciscoapps/fields.html" as kit with context %}
+{%- for legend, fields, _parameters in settings.notify.groups %}
 
-<h3>Fields</h3>
-<dl>
-  <dt>Send an Email</dt>
-  <dd>Never; on warnings and failures; on changes too (a certificate renewed, a trust store changed); or after every run,
-    which also tells you that the schedule works.</dd>
-  <dt>To, From</dt>
-  <dd>The recipients, one per line, and the sender's address.</dd>
-  <dt>Mail Server, Port, Encryption</dt>
-  <dd>The mail server's certificate is always checked: type its name as its certificate has it.</dd>
-  <dt>Mail Account, Mail Account Password</dt>
-  <dd>The login, if the mail server wants one. The password is never sent without encryption, and never shown again. For
-    another mail server or account, type it again.</dd>
-</dl>
+<h3>{{ legend }}</h3>
+{{ kit.descriptions(fields) }}
+{%- endfor %}
 
 <h3>Send a Test Message</h3>
 <p>Sends a message with the settings saved. That the mail server took it does not prove that it arrived: look for it.</p>

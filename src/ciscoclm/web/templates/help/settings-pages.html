@@ -3,15 +3,23 @@
 <a href="{{ help_url }}/lets-encrypt-settings">Let's Encrypt Settings</a>,
 <a href="{{ help_url }}/email-notifications">Email Notifications</a>) work the same way:</p>
 <ul>
-  <li>Under each field, "Value:" says where the value in use comes from: <b>database</b> (set on these pages)
-    or <b>default</b> (Cisco CLM's own).</li>
-  <li>Save writes only the fields you changed, after checking them as Cisco CLM checks its configuration when
-    it starts. A value that cannot work is not saved, and the page says why. If another administrator saved
-    the page meanwhile, nothing is saved and the page shows their values.</li>
+  <li>The Suggested Value column gives Cisco CLM's own value of a setting. A click on an underlined name opens its
+    description in this help.</li>
   <li>What you save applies to the next run, without a restart.</li>
-  <li>Revert to the Default Value, next to a field, removes its database value at the next Save: the field
-    then has its default.</li>
 </ul>
+
+<h3>Buttons</h3>
+<dl>
+  <dt>Save</dt>
+  <dd>Checks the values together, and keeps them. A value that cannot work is not saved, and the page says why. If another
+    administrator saved the page meanwhile, nothing is saved and the page shows their values.</dd>
+  <dt>Set to Default</dt>
+  <dd>Puts the suggested values on the page. What has none stays as it is: the addresses, the accounts, the DNS servers, Let's
+    Encrypt's agreement. Nothing is saved before Save.</dd>
+  <dt>Saved Settings That Cannot Be Used</dt>
+  <dd>Only when the page's settings in the database are not valid: the fields then show the values in use, and this list
+    the saved ones. Save replaces them with the values that the fields show.</dd>
+</dl>
 
 <h3>Settings that are not here</h3>
 <ul>

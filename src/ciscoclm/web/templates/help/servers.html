@@ -1,43 +1,39 @@
 <h2>Server</h2>
-<p>Servers > Server lists the servers Cisco CLM connects to. Add each one by its own address: the publisher and each
-subscriber, each Expressway peer. A cluster's multi-server certificate needs only the publisher, but Cisco CLM restarts
-services, and adds authorities, only on the servers listed here.</p>
+<p>Servers > Server lists the servers Cisco CLM connects to: the publisher and each subscriber, each Expressway peer. A cluster's
+multi-server certificate needs only the publisher, but Cisco CLM restarts services, and adds authorities, only on the servers
+listed here. Add New asks for the product first: it cannot be changed later.</p>
+{%- import "ciscoapps/fields.html" as kit with context %}
 
-<h3>Add New</h3>
-<p>Select the product first: Cisco Unified CM, IM and Presence Service, Unity Connection, Expressway-C, Expressway-E or
-Meeting Server. It cannot be changed later.</p>
+<h3>Server Information</h3>
+{{ kit.descriptions(server.information) }}
 
-<h3>Account</h3>
+<h3>Accounts</h3>
+<p>Which ones depends on the product. A saved password is never sent to another address.</p>
 <dl>
-  <dt>Cisco Unified CM, IM and Presence Service, Unity Connection</dt>
-  <dd>The <b>Platform Administrator</b> is the account of Cisco Unified OS Administration and of the command line. The
-    <b>Application Administrator</b> is needed only for certificates whose services the command line cannot restart, such as
-    CallManager.</dd>
-  <dt>Expressway</dt>
-  <dd>An administrator with the access level Read-write, and both Web access and API access.</dd>
-  <dt>Meeting Server</dt>
-  <dd>An administrator of the MMP, the account used for SSH and SFTP.</dd>
+  {%- for f in server.accounts %}
+  <dt>{{ f.label }}</dt>
+  <dd>{{ f.help }}</dd>
+  {%- endfor %}
 </dl>
-<p>A password is kept in Cisco CLM's database, and never shown again. For another address or account, type it again: a saved
-password is never sent elsewhere.</p>
 
-<h3>Server Identity</h3>
+<h3>Server Identity Information</h3>
 <p>Cisco CLM sends a password only to the server it knows. Set its identity first and type the password last: the two
-buttons below show the page again with the password fields empty.</p>
-<dl>
-  <dt>Server Certificate</dt>
-  <dd>Needed when the certificate the server presents now was not signed by a public authority. Use the Certificate Presented
-    reads it, without trusting it, and puts it in the field: compare its SHA-256 fingerprint with the server's own, then
-    save. Cisco CLM recognizes by itself the certificates it installs later.</dd>
-  <dt>SSH Host Key</dt>
-  <dd>The fingerprint of the server's SSH key. Use the Host Key Presented reads it in the same way: compare it, then save.
-    Without it, Cisco CLM opens no SSH session.</dd>
-</dl>
+buttons show the page again with the password fields empty.</p>
+{{ kit.descriptions(server.identity) }}
 
-<h3>Test Connection</h3>
-<p>Logs in to the server with what is saved, and changes nothing. A refused password stops the test at once, so as not to
-lock the account. The Application Administrator is not tried here: its password is used at the first restart that needs it.
-The command line of a CUCM server may take a minute or two: the page follows the test and shows its result.</p>
+<h3>Buttons</h3>
+<dl>
+  <dt>Use the Certificate Presented, Use the Host Key Presented</dt>
+  <dd>Read what the server presents now, without trusting it, and put it in the field. Nothing is saved: compare the SHA-256
+    fingerprint with the server's own first.</dd>
+  <dt>Test Connection</dt>
+  <dd>Logs in to the server with what is saved, and changes nothing. A refused password stops the test at once, so as not to
+    lock the account. The application administrator is not tried here: its password is used at the first restart that needs it.
+    The command line of a CUCM server may take a minute or two: the page follows the test and shows its result.</dd>
+  <dt>Delete, Delete Selected</dt>
+  <dd>Ask first. Possible once no certificate uses the server. Its passwords are deleted too; nothing changes on the server
+    itself.</dd>
+</dl>
 
 <h3>Related Topics</h3>
 <ul>

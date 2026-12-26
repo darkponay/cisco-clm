@@ -25,9 +25,13 @@ For a certificate, begin with the pages:
 
 1. Open **Certificates > Certificate**. The **Status** column says what is wrong.
 2. Open **Runs > Run History**, then the last run that is not "Successful".
-3. In "Results", read the line of the certificate. In "Everything It Did", read the lines with a warning or error icon.
+3. In "Results", read the line of the certificate. In "Everything It Did", read the lines that say
+   "Warning:" or "Error:".
 
 ## The pages do not open
+
+A refused page has a heading, for example "This page is not available now." Search for the sentence under it, or for
+the heading when there is no sentence.
 
 | What you see | Why | What to do |
 |---|---|---|
@@ -38,12 +42,17 @@ For a certificate, begin with the pages:
 | "cisco-clm is not among the applications of this server now" | Cisco CLM was installed or upgraded a moment ago, or its product file, `/etc/cisco-apps.d/cisco-clm.toml`, is missing or wrong | Wait a minute. If it stays, install it again, with the same link |
 | "HTTPS only." | The request did not come through Cisco CLM's Apache file for HTTPS, or that file was changed. Or Cisco CLM listens on a TCP address, and Apache's address is not in [`web.trusted_proxies`](reference.md#configuration-file) | Open `https://svc.example.net/clm/`. If it stays, install it again, with the same link |
 | "Form refused (wrong origin)." | The address in the browser is not the one of `web.admin_base_url`: another name, or the IP address | Open the pages with the server's exact name: `cisco-apps-update --host` prints it |
-| "Form refused (expired page): reload the page and try again." | The page was opened before your last login | Load the page again |
+| "The attempted action was a violation of security protocols and will not be allowed. ...", or "Form refused (expired page)." when you log out | The page was opened before your last login | Open the page again from the menu, then do it again |
 | "This form was already sent, or its page is too old: nothing was done again." | A double click, or a page left open for long | Look at the page as it is now, then do it again if needed |
-| "This entry was changed meanwhile by ...: nothing was saved", or "These settings were changed meanwhile by ..." | Another administrator saved the same page | Make your changes again on the page shown, then **Save** |
-| "This server is used by ...", "This authority signs ..." | A certificate still needs what you delete | Change or delete the certificates named, then try again |
-| "A run is in progress: try again once it has ended" | The servers and certificates cannot be deleted during a run | Wait for its end on **Runs > Run History** |
+| "Update failed. This server was changed by ... while this page was open. ...", or "... This configuration was changed by another administrator ..." | Another administrator saved the same page | Make your changes again on the page shown, then **Save** |
+| "The settings saved in the database cannot be used: the page shows those in service. ..." | The database was changed by hand | **Saved Settings That Cannot Be Used** lists the saved values. Correct the fields on their page, then **Save** |
+| "No email sent: the settings saved cannot be used (...): save System > Email Notifications again" | The same, for the mail settings: nothing is sent, so that the mail account's password goes to no other server | The same, on **System > Email Notifications** |
+| "... could not be deleted because it is in use. ..." | A certificate still needs what you delete | Change or delete the certificates named, then try again |
+| "The item with key "3" was not found in the database. Please select another item to view." | The server, the certificate or the account was deleted meanwhile | Go back to the list |
+| "A run is in progress: try again once it has ended (Runs > Run History)." | The servers and certificates cannot be deleted during a run | Wait for its end on **Runs > Run History** |
 | "The rights cannot be checked: the list of administrators could not be read from CUCM for 15 minutes" | CUCM does not answer Cisco Apps. Your session is still there | [Cisco Apps' table on CUCM](https://github.com/darkponay/cisco-apps/blob/main/docs/troubleshoot.md#cucm) |
+| "The requested page does not exist." | The address is not one of Cisco CLM's: an old bookmark, for example | "click here", on this page, opens the About page |
+| "An error has occurred" | Cisco CLM made a mistake: its log says which one | `journalctl -u cisco-clm -n 50 --no-pager`. Load the page again; if it stays, `systemctl restart cisco-clm` |
 | "Not Found" at `/clm/` | `web.admin_base_url` is empty in `/etc/cisco-clm/config.toml`: there are no pages then | [Set it](reference.md#configuration-file), then `systemctl restart cisco-clm` |
 | Your password is refused, nobody can log in | The login page is Cisco Apps' | [Its own table](https://github.com/darkponay/cisco-apps/blob/main/docs/troubleshoot.md#nobody-can-log-in) |
 | CUCM's images are missing | They are Cisco Apps' | [Its own table](https://github.com/darkponay/cisco-apps/blob/main/docs/troubleshoot.md#images-of-cucm) |
@@ -81,13 +90,13 @@ What the **Status** column of **Certificates > Certificate** says:
 | "Not readable: ..." or "Last check failed: ..." | Cisco CLM could not read the certificate. It never renews one it cannot read | Correct what the text says (address, account, identity), then click **Check** |
 | "No certificate installed" | The server has none for this service | **Renew Now**; on a Meeting Server, see [Meeting Server](#meeting-server) |
 | "Signed by a test authority" | A certificate of Let's Encrypt's test service was installed by another way | **Renew Now** |
-| "Not renewed (disabled)" | **Renew Automatically** is No | Set it to Yes on the certificate's page |
+| "Not renewed (disabled)" | **Renew Automatically** is not checked | Check it on the certificate's page |
 
 The daily renewal does not run:
 
 | What you see | Why | What to do |
 |---|---|---|
-| "The daily renewal is off (System > Renewal Schedule): nothing is renewed by itself." | **Daily Renewal** is No | Set it to Yes on **System > Renewal Schedule** |
+| "The daily renewal is off (System > Renewal Schedule): nothing is renewed by itself." | **Daily Renewal** is "Disabled" | Set it to "Enabled" on **System > Renewal Schedule** |
 | No run by "Schedule" on a day | The server or Cisco CLM was stopped at the time set, or another run was in progress. The run is not done later in the day | Nothing: the next one does the work. Or click **Renew What Is Due** |
 | It runs at another hour than expected | The time is in the time zone of Cisco Apps Administration | Set the time zone there |
 | "There is no certificate to renew: add one on Certificates > Certificate" | No certificate, or none with **Renew Automatically** | [Add one](setup.md#4-add-the-certificates) |
@@ -138,23 +147,23 @@ The server has the new certificate, and its services still use the old one.
 
 | What you see | Why | What to do |
 |---|---|---|
-| "Installed, and in service once restarted: SERVICES" | **Put in Service** is No on the certificate's page | Restart these services when you can. Or set **Put in Service** to Yes: the next daily renewal restarts them |
+| "Installed, and in service once restarted: SERVICES" | **Put in Service** is not checked on the certificate's page | Restart these services when you can. Or check **Put in Service**: the next daily renewal restarts them |
 | The same line comes back every day after your restart | Cisco CLM sees what the web pages use (tomcat), not what the other services use (CallManager, TVS, cup...) | Nothing: the line ends with the next renewal |
 | "installed, but not in service everywhere: restart SERVICE on SERVER" | The restart of this service failed; the line before says why | Correct the cause. The next daily renewal restarts the services again |
 | "SERVER still presents another certificate than the one installed: Cisco Tomcat must restart" | The web pages of the server use the old certificate | On the server's command line: `utils service restart Cisco Tomcat` |
-| "Installed, and in service once this Expressway restarts" | **Put in Service** is No | Restart the Expressway when you can: Maintenance > Restart options |
+| "Installed, and in service once this Expressway restarts" | **Put in Service** is not checked | Restart the Expressway when you can: Maintenance > Restart options |
 | "installed, but SERVER did not restart: ..." | The Expressway refused the restart | Restart it by hand, then **Check** |
 | "installed, but not in service: ..." | The Expressway did not come back within 15 minutes, or came back with the old certificate | Look at the Expressway, then **Check** |
-| "Copied to the server as FILE, not used yet: its services restart when they take it" | **Put in Service** is No for a Meeting Server | Set it to Yes, then **Renew Now** in a quiet hour |
+| "Copied to the server as FILE, not used yet: its services restart when they take it" | **Put in Service** is not checked for a Meeting Server | Check it, then **Renew Now** in a quiet hour |
 
 ## Let's Encrypt refuses
 
 | What you see | Why | What to do |
 |---|---|---|
-| "Let's Encrypt's subscriber agreement is not accepted: read and accept it on System > Let's Encrypt Settings" | Nothing is asked of Let's Encrypt before it | Set **Subscriber Agreement Accepted** to Yes |
+| "Let's Encrypt's subscriber agreement is not accepted: read and accept it on System > Let's Encrypt Settings" | Nothing is asked of Let's Encrypt before it | Click **Read the Agreement**, then check **Subscriber Agreement Accepted** |
 | "the CAA records of DOMAIN do not let this Let's Encrypt account issue for NAME: add this record to DOMAIN in its DNS, next to the others: CAA 0 issue ..." | The domain names the accounts that may sign, and this one is not among them | Add the record given, as it is, next to the others. Then **Check Account and CAA Records** on **System > Let's Encrypt Settings** |
 | "Let's Encrypt signs at most 5 certificates a week for the same names, and 5 were: not asked again before DATE" | The limit of Let's Encrypt. The test service does not count | Wait until this date. To try something meanwhile, use **Test Renewal** |
-| "Let's Encrypt Settings choose the staging service: choose the production one to renew this certificate" | **Let's Encrypt Service** is "Test (staging)" | Choose "Production" on **System > Let's Encrypt Settings** |
+| "Let's Encrypt Settings choose the staging service: choose the production one to renew this certificate" | **Let's Encrypt Service** is "Test (nothing is installed)" | Choose "Production" on **System > Let's Encrypt Settings** |
 | "Let's Encrypt did not validate NAME: ..." | Let's Encrypt did not read the record it expected; its own words follow | See the next table. If the name is delegated, check the CNAME of `_acme-challenge` |
 | "Let's Encrypt cannot be reached (...)" | This server has no access to the Internet over HTTPS | Open the [ports](reference.md#network) |
 
@@ -174,7 +183,7 @@ refuse earlier, in its own words.
 | "PROVIDER: this account holds no zone for NAME" | The domain is in another account of the provider. With Infomaniak, a key without the rights says this too | Correct the **Domains** of the account, or its key |
 | "PROVIDER cannot be reached (...)" | This server has no access to the provider over HTTPS | Open the [ports](reference.md#network) |
 | "SERVER refuses the key (...)", "SERVER does not answer (...)", "SERVER refuses the update of ZONE (...)" | Your own DNS server (RFC 2136): the TSIG key, its address or a firewall, or its rules for updates | Correct the account, or allow the key to change the zone's TXT records on that server. Then **Test Renewal** on the certificate's page: the account's own **Test** does not try the key |
-| "RECORD has not reached all the name servers of its zone after 15 minutes" | The provider is slow | Raise **DNS Propagation (seconds)** on **System > Let's Encrypt Settings**, 3600 at most |
+| "RECORD has not reached all the name servers of its zone after 15 minutes" | The provider is slow | Raise **DNS Propagation** on **System > Let's Encrypt Settings**, 3600 seconds at most |
 | "The record RECORD could not be removed (...): remove it by hand if you wish" | The provider refused. The record does no harm | Nothing, or remove it at the provider |
 
 ## The trust stores
@@ -191,7 +200,7 @@ refuse earlier, in its own words.
 
 | What you see | Why | What to do |
 |---|---|---|
-| "this Meeting Server is part of a database cluster: its certificates must be changed on all its nodes together, by hand" | Cisco CLM does not renew the certificates of a cluster | Renew them by hand, and set **Renew Automatically** to No |
+| "this Meeting Server is part of a database cluster: its certificates must be changed on all its nodes together, by hand" | Cisco CLM does not renew the certificates of a cluster | Renew them by hand, and uncheck **Renew Automatically** |
 | "SERVICE has no key and certificate set ..." | Cisco CLM renews a certificate the service has, and does not make the first one | Set a first key and certificate for this service by hand, or take the service out of **Services** |
 | "its services use both FILEa.key and FILEb.key: give them the same certificate by hand once, then renew again" | The two sets of files are in use, none is free | Do what it says |
 | "SERVICE was not reconfigured, and is enabled again: ..." | The service refused the new certificate, and works with the old one | Read the text, correct, then **Renew Now** |
@@ -213,7 +222,7 @@ installation, `WARNING:` what is still to be done.
 
 | What you see | Why | What to do |
 |---|---|---|
-| "... needs cisco-apps level 7: upgrade Cisco Apps first.", "install or upgrade cisco-apps (level 7) first" | Cisco Apps is missing, or too old. Nothing was changed | [Upgrade Cisco Apps](https://github.com/darkponay/cisco-apps/blob/main/docs/setup.md#upgrade), then install Cisco CLM again |
+| "... needs cisco-apps level 8: upgrade Cisco Apps first.", "install or upgrade cisco-apps (level 8) first" | Cisco Apps is missing, or too old. Nothing was changed | [Upgrade Cisco Apps](https://github.com/darkponay/cisco-apps/blob/main/docs/setup.md#upgrade), then install Cisco CLM again |
 | "Cisco CLM is installed for ... (web.admin_base_url in ...), not ...: to move it, edit web.admin_base_url there first" | The installer was run by hand with another `--host` | Leave `--host` out. To change the name: [Configuration file](reference.md#configuration-file) |
 | An error of `pip` | The server cannot download the Python libraries from PyPI | Let it reach `pypi.org` and `files.pythonhosted.org`, port 443, then install again |
 | "Cisco CLM did not start (above: its last log lines; systemctl status cisco-clm)" | The service stops by itself. The lines above this message say why | [The service does not start](#the-service-does-not-start) |

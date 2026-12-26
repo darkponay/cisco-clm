@@ -1,114 +1,140 @@
 """Servers > Server: the servers whose certificates Cisco CLM manages.
 
-    GET  /ui/servers                  “Find and List Servers”
-    GET  /ui/servers/new, POST        “Add New”: the product, then the server
-    GET  /ui/servers/<id>             the server; POST .../save, .../test, .../delete
+    GET  /ui/servers                    Find and List Servers
+    POST /ui/servers/delete             its button Delete Selected: the question, then the deletion
+    GET  /ui/servers/new                Add New: the choice of the product; then, with ?kind=<code>, a new server
+    POST /ui/servers/new                its button Save
+    GET  /ui/servers/<id>               one server
+    POST /ui/servers/<id>/save
+    POST /ui/servers/<id>/test          Test Connection; GET: the test in progress
+    GET, POST /ui/servers/<id>/delete   the question, then the deletion
 
-Cisco CLM sends a server's password only to that server: over HTTPS, one whose certificate is the one set
-here, one Cisco CLM installed, or one a public authority signed; over SSH, one with the host key set here.
-“Use the Certificate Presented” and “Use the Host Key Presented” read them WITHOUT trusting them: the admin
-compares the fingerprint first. A saved password never follows a change of address or account.
+Cisco CLM sends a server's password only to that server: over HTTPS, one whose certificate is the one set here, one that Cisco
+CLM installed, or one that a public authority signed; over SSH, one with the host key set here. "Use the Certificate Presented"
+and "Use the Host Key Presented" read them WITHOUT trusting them: the administrator compares the fingerprint first. A saved
+password never follows a change of address or account.
 """
 
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 import time
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
+from ciscoapps_client import Session, forms, lists, texts
+from ciscoapps_client.forms import Cell, Fact, Field, Grid, Group, Row, Typed
+from ciscoapps_client.lists import Column, ListRow
+from ciscoapps_client.pages import SAVE, Button, add_new, delete, list_buttons
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
+from ciscoclm.certinfo import CertInfo
 from ciscoclm.devices import ssh
 from ciscoclm.devices.errors import DeviceError
 from ciscoclm.inventory import APP_PASSWORD, KINDS, PASSWORD, VOS, InventoryError, Server, check_server
 from ciscoclm.plural import plural
-from ciscoclm.web import certs, findlist
-from ciscoclm.web.entry import (
-    CHANGED_MEANWHILE,
-    ENTRY_BODY,
+from ciscoclm.web import certs
+from ciscoclm.web.certificates import service_name
+from ciscoclm.web.common import (
+    BIG,
+    DELETE,
+    INCOMPLETE,
     RUN_BUSY,
-    Action,
-    EntryPages,
-    Row,
-    Section,
-    read,
-    revision,
+    Shared,
+    add_problems,
+    in_use,
+    password_row,
     sentence,
-    set_when,
-    shown,
 )
-from ciscoclm.web.fields import Field
-from ciscoclm.web.findlist import SEARCH_OPS, matches, text_key
-from ciscoclm.web.status import ADD, DELETE, UPDATE, succeeded
-
-if TYPE_CHECKING:
-    from ciscoapps_client import Session
 
 log = logging.getLogger(__name__)
 
 PATH = "/servers"
-TITLE = "Server Configuration"
+LIST_TITLE, TITLE, TOPIC = "Find and List Servers", "Server Configuration", "servers"
+BACK = [("servers", "Back To Find/List")]
 HTTPS_PORT = 443
-SMALL = 16 * 1024
+TEST_WAIT_SECONDS = 2.0  # a quicker test shows its result at once; a longer one, its progress
+TEST_LIVE_SECONDS = 3
 
-SERVER_FIELDS = {"name": "Name", "host": "Address", "kind": "Product", "description": "Description"}
-SORTS = {
-    "name": lambda r: text_key(r["server"].name),
-    "kind": lambda r: text_key(r["server"].kind_name),
-    "host": lambda r: text_key(r["server"].host),
-    "description": lambda r: text_key(r["server"].description),
-    "certificates": lambda r: r["certificates"],
-    "state": lambda r: text_key(r["missing"]),
-}
-
-NAME = Field("name", "Name", "text", "How Cisco CLM calls this server on its pages and in its emails.",
-             "Type a name.", required=True, size=32)
-HOST = Field("host", "Address", "text", "Its full name (FQDN), as written in its certificate, or its IP address.",
-             "Type the server's full name (FQDN) or its IP address.", required=True, size=40,
-             placeholder="cucm-pub.example.net")
-DESCRIPTION = Field("description", "Description", "text", "", "", size=50)
-ACCOUNTS = {
-    "vos": ("Platform Administrator", "The account of Cisco Unified OS Administration and of the command line (not the "
-                                      "application administrator)."),
-    "expressway": ("Administrator Account", "An administrator of this Expressway with the access level Read-write, and both "
-                                            "Web access and API access."),
-    "cms": ("MMP Account", "An administrator of the Mainboard Management Processor (MMP), the account of SSH and SFTP."),
-}
-APP_USER = Field("app_username", "Application Administrator", "text",
-                 "Only for the certificates whose services Cisco Unified OS's command line cannot restart (CallManager, "
-                 "TVS, CAPF...): an account with the role Standard CCM Super Users. Empty otherwise.", "", size=30)
-APP_PASS = Field(APP_PASSWORD, "Application Password", "password", "", "", size=30)
-SSH_PORT = Field("ssh_port", "SSH Port", "int", "", "A port number from 1 to 65535.", required=True, size=6)
-HOST_KEY = Field("ssh_host_key", "SSH Host Key", "text",
-                 "The SHA-256 fingerprint of the server's host key. Without it, Cisco CLM opens no SSH session: it could not "
-                 "tell the server from another machine.", "", size=60, placeholder="SHA256:...")
-TLS_PEM = Field("tls_pem", "Server Certificate", "pem",
-                "The certificate the server presents now, or its authority's, in PEM format. Empty: it must be signed by a "
-                "public authority. Cisco CLM recognizes by itself the certificates it installs later.", "")
-
-NOT_FOUND = "This server is not in the database (or no longer is)."
-AGAIN = "For another address or another account, type the password again: Cisco CLM never sends a saved one elsewhere."
+# What the pages say, besides CUCM's own sentences (ciscoapps_client.texts).
+LOST = [("warning", "Its passwords are deleted too. Nothing changes on the server itself.")]
+ALL_LOST = [("warning", "Their passwords are deleted too. Nothing changes on the servers themselves.")]
+PASSWORD_AGAIN = "For another address or another account, type the password again: a saved password is never sent elsewhere."
+APP_PASSWORD_NEEDED = "Type the password of the application administrator, or remove the account."
 CERT_NOTE = ("Compare the SHA-256 fingerprint of the first line below with the server's own (Cisco Unified OS Administration > "
              "Security > Certificate Management, “tomcat”; Expressway: Maintenance > Security > Server certificate) before "
              "saving. It is now in “Server Certificate” (not saved yet).")
 KEY_NOTE = ("{host} presents the {kind} host key {key}: compare it with the server's own, from its console or from a "
             "computer that knows it already, before saving. It is now in “SSH Host Key” (not saved yet).")
-TEST_WAIT_SECONDS = 2.0  # a quicker test shows its result at once; a longer one, its progress
-TEST_LIVE_SECONDS = 3
+TESTING = "The test is in progress: the page follows it. Do not start it again."
+
+# The fields of a server, in groups that depend on its product. What a value must be is check_server()'s (inventory.py).
+INFORMATION = ("Server Information", (
+    Field("name", "Name", required=True, size=32, longest=64,
+          help="The name that Cisco CLM gives to this server on its pages and in its emails: letters, digits, spaces and "
+               ". _ - ( ), 64 characters at most, the first one a letter or a digit."),
+    Field("host", "Address", required=True, size=40, after="(FQDN or IP address)",
+          help="The server's full name (FQDN), as written in its certificate, or its IP address. Each server is added by its own "
+               "address: the publisher and each subscriber, each Expressway peer."),
+    Field("description", "Description", size=50, longest=128, help="A few words of your own."),
+))
+
+
+def _account(label: str, help: str) -> tuple[Field, ...]:
+    return (Field("username", label, required=True, size=30, longest=64, help=help),
+            Field(PASSWORD, "Password", "password", required=True, size=30, longest=512,
+                  help="It is kept in the database and never shown again: leave both fields empty to keep it. For another "
+                       "address or another account, type it again."))
+
+
+ACCOUNTS = {
+    "vos": (
+        ("Platform Administrator Information", _account(
+            "Platform Administrator", "The account of Cisco Unified OS Administration and of the command line. It is not the "
+                                      "application administrator.")),
+        ("Application Administrator Information", (
+            Field("app_username", "Application Administrator", size=30, longest=64,
+                  help="Only for the certificates whose services the command line of Cisco Unified OS cannot restart "
+                       "(CallManager, TVS, CAPF...): an account with the role Standard CCM Super Users. Empty otherwise."),
+            Field(APP_PASSWORD, "Application Password", "password", size=30, longest=512,
+                  help="The password of the application administrator, kept and typed again as the other one."),
+        )),
+    ),
+    "expressway": (("Administrator Account Information", _account(
+        "Administrator Account", "An administrator of this Expressway with the access level Read-write, and both Web access and "
+                                 "API access.")),),
+    "cms": (("MMP Account Information", _account(
+        "MMP Account", "An administrator of the Mainboard Management Processor (MMP): the account of SSH and SFTP.")),),
+}
+TLS_PEM = Field("tls_pem", "Server Certificate", "pem",
+                help="The certificate that the server presents now, or its authority's, in PEM format. Empty: it must be signed "
+                     "by a public authority. Cisco CLM recognizes by itself the certificates that it installs later. Use the "
+                     "Certificate Presented reads it from the server: compare its fingerprint before saving.")
+SSH_PORT = Field("ssh_port", "SSH Port", "int", required=True, size=6, low=1, high=65535,
+                 help="The port of the server's command line: 22, unless you changed it.")
+HOST_KEY = Field("ssh_host_key", "SSH Host Key", size=60,
+                 help="The SHA-256 fingerprint of the server's host key (SHA256:...). Without it, Cisco CLM opens no SSH "
+                      "session: it could not tell the server from another machine. Use the Host Key Presented reads it from the "
+                      "server: compare it before saving.")
+IDENTITY = "Server Identity Information"
+KIND = Field("kind", "Product", "choice", tuple(KINDS.items()), required=True)
+
+COLUMNS = (Column("name", "Name"), Column("kind", "Product"), Column("host", "Address"), Column("description", "Description"),
+           Column("certificates", "Certificates"), Column("state", "State"))
 
 
 @dataclass
 class ConnectionTest:
-    """A “Test Connection” in progress: one at a time per server, as a CUCM server opens only a few command lines."""
+    """A "Test Connection" in progress: one at a time per server, as a CUCM server opens only a few command lines."""
 
     by: str
     steps: list[str]
-    done: dict[str, str] = field(default_factory=dict)  # step: what it said
+    done: dict[str, str] = field(default_factory=dict)  # {step: what it said}
     started: float = field(default_factory=time.monotonic)
 
     def states(self) -> list[tuple[str, str]]:
@@ -116,34 +142,49 @@ class ConnectionTest:
         return [(s, self.done.get(s) or ("In progress..." if s == current else "Waiting")) for s in self.steps]
 
 
-def account_kind(server_kind: str) -> str:
-    return "vos" if server_kind in VOS else "cms" if server_kind == "cms" else "expressway"
+def groups_of(kind: str) -> tuple[tuple[str, tuple[Field, ...]], ...]:
+    """The groups of a server of this product: (the group's name, its fields)."""
+    family = "vos" if kind in VOS else "cms" if kind == "cms" else "expressway"
+    identity = {"vos": (TLS_PEM, SSH_PORT, HOST_KEY), "cms": (SSH_PORT, HOST_KEY), "expressway": (TLS_PEM,)}[family]
+    return (INFORMATION, *ACCOUNTS[family], (IDENTITY, identity))
 
 
-def fields_of(kind: str) -> dict[str, list[Field]]:
-    """{section: its fields} for a server of this product."""
-    group = account_kind(kind)
-    label, note = ACCOUNTS[group]
-    user = Field("username", label, "text", note, "Type the account's name.", required=True, size=30)
-    password = Field(PASSWORD, "Password", "password", "", "Type the account's password.", size=30)
-    out = {"Server Information": [NAME, HOST, DESCRIPTION],
-           "Account": [user, password, *([APP_USER, APP_PASS] if group == "vos" else [])]}
-    out["Server Identity"] = [*([TLS_PEM] if group != "cms" else []), *([SSH_PORT, HOST_KEY] if group != "expressway" else [])]
-    return out
+def key_of(server: Server) -> str:
+    """The server that a question names, and no other: the id of a deleted one may be given to a new one."""
+    return lists.key_of(server.id, server.name, server.kind, server.host)
 
 
-class ServerPages(EntryPages):
-    """(a mixin of AdminViews)"""
+def presented(host: str, chain: Sequence[CertInfo], when) -> Group:
+    """The certificates that a server sends, read without trusting them (certs.py). In the server's order, never sorted: only the
+    FIRST one is compared, and only it goes in the field."""
+    rows = [(
+        "To compare: the server's own certificate, the only one trusted" if i == 0 else "For information, not trusted",
+        Cell(c.subject + (" (certificate authority)" if c.ca else ""), more=f"Names: {', '.join(c.names)}" if c.names else ""),
+        "Itself (self-signed)" if c.self_signed else c.issuer,
+        Cell(f"{when(c.not_before)} to {when(c.not_after)}", more="Expired" if c.expired else ""),
+        Cell(c.sha256, fixed=True),
+    ) for i, c in enumerate(chain)]
+    return Group(f"Certificates Presented by {host} (Not Yet Trusted)",
+                 grid=Grid(("Use", "Subject", "Issuer", "Valid", "SHA-256 Fingerprint"), rows))
+
+
+class ServerPages(Shared):
+    """(a part of AdminViews)"""
+
+    _server_tests: dict[int, ConnectionTest]  # in progress, by server
 
     def server_routes(self) -> list[Route]:
         return [
-            Route(f"/ui{PATH}", self.servers),
-            Route(f"/ui{PATH}/new", self.server_new, methods=["GET", "POST"], max_body_size=ENTRY_BODY),
-            Route(f"/ui{PATH}/{{id:int}}", self.server_page),
-            Route(f"/ui{PATH}/{{id:int}}/save", self.server_save, methods=["POST"], max_body_size=ENTRY_BODY),
-            Route(f"/ui{PATH}/{{id:int}}/test", self.server_test, methods=["POST"], max_body_size=SMALL),
-            Route(f"/ui{PATH}/{{id:int}}/test", self.server_test_page),
-            Route(f"/ui{PATH}/{{id:int}}/delete", self.server_delete, methods=["POST"], max_body_size=SMALL),
+            Route(f"/ui{PATH}", self.server_list),
+            Route(f"/ui{PATH}/new", self.add_server),
+            Route(f"/ui{PATH}/new", self.save_new_server, methods=["POST"]),
+            Route(f"/ui{PATH}/delete", self.delete_servers, methods=["POST"]),
+            Route(f"/ui{PATH}/{{id:int}}", self.server),
+            Route(f"/ui{PATH}/{{id:int}}/save", self.save_server, methods=["POST"]),
+            Route(f"/ui{PATH}/{{id:int}}/test", self.test_server, methods=["POST"]),
+            Route(f"/ui{PATH}/{{id:int}}/test", self.server_test),
+            Route(f"/ui{PATH}/{{id:int}}/delete", self.ask_delete_server),
+            Route(f"/ui{PATH}/{{id:int}}/delete", self.delete_server, methods=["POST"]),
         ]
 
     def _server_needs(self, server: Server) -> str:
@@ -153,149 +194,170 @@ class ServerPages(EntryPages):
             missing.append("SSH host key")
         return f"To set: {', '.join(missing)}" if missing else ""
 
-    async def servers(self, request: Request) -> Response:
+    # ----- Find and List --------------------------------------------------------------------------
+
+    async def server_list(self, request: Request) -> Response:
         session, refused = await self._guard(request, post=False)
         if refused is not None:
             return refused
         count: dict[int, int] = {}
         for c in self.inventory.certificates():
             count[c.server_id] = count.get(c.server_id, 0) + 1
-        rows = [{"server": s, "certificates": count.get(s.id, 0), "missing": self._server_needs(s)}
-                for s in self.inventory.servers()]
-        found = findlist.listing(request.query_params, session.lists, "servers", path=PATH, fields=SERVER_FIELDS,
-                                 default_field="name", sorts=SORTS, default_sort="name")
+        needs = {s.id: self._server_needs(s) for s in self.inventory.servers()}
+        listing = lists.listing(request.query_params, session.lists, "servers", path=PATH, columns=COLUMNS,
+                                search=("name", "host", "kind", "description"))
+        servers = listing.show(self.inventory.servers(), {
+            "name": lambda s: s.name,
+            "kind": lambda s: s.kind_name,
+            "host": lambda s: s.host,
+            "description": lambda s: s.description,
+            "state": lambda s: needs[s.id],
+        }, {"certificates": lambda s: count.get(s.id, 0)})
+        rows = [ListRow([Cell(s.name, to=f"{PATH}/{s.id}"), s.kind_name, s.host, s.description, count.get(s.id, 0),
+                         Cell(needs[s.id] or "Set", icon="warning" if needs[s.id] else "")], key=key_of(s)) for s in servers]
+        return self.page("ciscoapps/findlist.html", session, title=LIST_TITLE, topic=TOPIC, listing=listing, name="Servers",
+                         object="Server", empty="No server yet.", rows=rows, selected=f"{PATH}/delete",
+                         buttons=list_buttons(listing, add=f"{PATH}/new", select=True), messages=listing.result)
 
-        def values(row: Mapping[str, Any]) -> list[str]:
-            server = row["server"]
-            return [server.kind_name if found.field == "kind" else getattr(server, found.field)]
+    async def delete_servers(self, request: Request) -> Response:
+        return await self._delete_selected(
+            request, path=PATH, title=LIST_TITLE, topic=TOPIC, names="Servers", related=BACK,
+            records=lambda: {key_of(s): s for s in self.inventory.servers()}, columns=("Name", "Product", "Address"),
+            row=lambda s: (s.name, s.kind_name, s.host), lost=ALL_LOST, delete=self._delete_server)
 
-        return self._render("servers.html", session, title="Find and List Servers", listing=found, fields=SERVER_FIELDS,
-                            ops=SEARCH_OPS, rows=found.show(rows, lambda r: matches(values(r), found.op, found.query), SORTS))
+    # ----- one server -----------------------------------------------------------------------------
 
-    # ----- one server ------------------------------------------------------------------------
+    def _server_page(self, session: Session, server: Server, status: int = 200, *, typed: Typed | None = None,
+                     errors: Mapping[str, str] | None = None, messages: Iterable[tuple[str, str]] = (), lost: Iterable[str] = (),
+                     digest: str = "", chain: Sequence[CertInfo] = ()) -> Response:
+        """The page of a server, or of a new one (its id is 0). `typed`: a form that is shown again; `errors`: why it is refused;
+        `lost`: the passwords that were typed in it; `chain`: what the server presents."""
+        shown, errors, lost = typed.texts if typed is not None else {}, errors or {}, set(lost)
+        fields = [f for _legend, fields in groups_of(server.kind) for f in fields]
+        if errors and not messages:
+            messages = [("error", forms.refused(errors, fields, new=not server.id))]
+        buttons = {"tls_pem": Button("Use the Certificate Presented", action="certificate"),
+                   "ssh_host_key": Button("Use the Host Key Presented", action="key")}
 
-    def _server_view(self, session: Session, server: Server, status: int = 200, *, texts: Mapping[str, Any] | None = None,
-                     errors: Mapping[str, str] | None = None, error: str = "", **more: Any) -> Response:
-        new = not server.id
-        sections = []
-        for legend, wanted in fields_of(server.kind).items():
-            rows = []
-            for f in wanted:
-                info = ""
-                if f.kind == "password" and not new:
-                    info = set_when(self.inventory.server_secret_info(server.id, f.key), self._when)
-                text = texts[f.key] if texts is not None and f.key in texts else shown(f, getattr(server, f.key, ""))
-                rows.append(Row(f, text, (errors or {}).get(f.key, ""), info))
-            sections.append(Section(legend, rows))
-        uses = [c for c in self.inventory.certificates() if c.server_id == server.id] if not new else []
-        facts = [("Product", server.kind_name, "")]
-        if not new:
-            missing = self._server_needs(server)
-            facts += [("State", missing or "Everything it needs is set", "warning" if missing else ""),
-                      ("Modified", self._when(server.set_at) + (f" by {server.set_by}" if server.set_by else ""), "")]
-        actions = [Action("Use the Certificate Presented", value="certificate")] if server.uses_tls else []
-        actions += [Action("Use the Host Key Presented", value="key")] if server.uses_ssh else []
-        if not new:
-            actions.append(Action("Test Connection", path=f"{PATH}/{server.id}/test"))
-        return self._entry(
-            session, status, title=TITLE, path=f"{PATH}/new" if new else f"{PATH}/{server.id}", back="servers", new=new,
-            sections=sections, facts=facts, facts_legend="Server", errors=errors, error=error, actions=actions,
-            hidden={"kind": server.kind} if new else {}, digest="" if new else self._server_digest(server),
-            links=[(f"/certificates/{c.id}", c.name, f"{c.service}") for c in uses], links_legend="Certificates", **more)
+        def row(f: Field) -> Row:
+            if f.kind == "password":
+                info = self.inventory.server_secret_info(server.id, f.key) if server.id else None
+                return password_row(f, errors.get(f.key, ""), self._change(*info) if info else "", f.key in lost)
+            return Row(f, shown.get(f.key, forms.as_text(f, getattr(server, f.key))), errors.get(f.key, ""),
+                       button=buttons.get(f.key))
+
+        groups = [Group(legend, [row(f) for f in fields]) for legend, fields in groups_of(server.kind)]
+        groups[0] = dataclasses.replace(groups[0], rows=[Fact("Product", server.kind_name), *groups[0].rows])
+        groups += [presented(shown.get("host", server.host), chain, self.when)] if chain else []
+        common = {"title": TITLE, "topic": TOPIC, "related": BACK, "messages": messages}
+        if not server.id:
+            return self.page("ciscoapps/form.html", session, status, new=True, buttons=[SAVE], save=f"{PATH}/new",
+                             hidden={"kind": server.kind}, groups=groups, **common)
+        path, needs = f"{PATH}/{server.id}", self._server_needs(server)
+        now = Group("Server Status", [
+            Fact("State", needs or "Everything it needs is set", "warning" if needs else ""),
+            Fact("Modified", self._change(server.set_at, server.set_by))])
+        uses = Group("Certificates", grid=Grid(("Name", "Certificate"), [
+            (Cell(c.name, to=f"/certificates/{c.id}"), service_name(c.service)) for c in self.inventory.certificates()
+            if c.server_id == server.id], empty="No certificate of this server is managed yet."))
+        return self.page("ciscoapps/form.html", session, status, save=f"{path}/save",
+                         buttons=[SAVE, delete(f"{path}/delete"), Button("Test Connection", "test", post=f"{path}/test"),
+                                  add_new(f"{PATH}/new")],
+                         digest=digest or self._server_digest(server), groups=[now, *groups, uses], **common)
 
     def _server_digest(self, server: Server) -> str:
-        return revision(server, *(self.inventory.server_secret_info(server.id, k) for k in (PASSWORD, APP_PASSWORD)))
+        return forms.digest(server, *(self.inventory.server_secret_info(server.id, key) for key in (PASSWORD, APP_PASSWORD)))
 
-    async def server_new(self, request: Request) -> Response:
-        """“Add New”: the product first, then its server."""
-        if request.method == "POST":
-            session, form, refused = await self._entry_form(request, PATH)
-            if refused is not None:
-                return refused
-            kind = str(form.get("kind") or "")
-            if kind not in KINDS:
-                return self._redirect(f"{PATH}/new")
-            return await self._server_post(session, form, Server("", kind, "", ""))
+    def _no_server(self, session: Session, id: object) -> Response:
+        return self.missing(session, title=TITLE, key=id, topic=TOPIC, related=BACK)
+
+    async def server(self, request: Request) -> Response:
         session, refused = await self._guard(request, post=False)
         if refused is not None:
             return refused
-        kind = request.query_params.get("kind")
-        if kind in KINDS:
-            return self._server_view(session, Server("", kind, "", ""))
-        return self._choose(session, title="Add a New Server", path=f"{PATH}/new", back="servers", legend="Server",
-                            label="Select the product", name="kind", groups=[("", list(KINDS.items()))],
-                            note="Each server is added by its own address: the publisher and each subscriber, each Expressway "
-                                 "peer.")
-
-    async def server_page(self, request: Request) -> Response:
-        session, refused = await self._guard(request, post=False)
-        if refused is not None:
-            return refused
-        server = self.inventory.server(request.path_params["id"])
-        if server is None:
-            return await self._missing(session, TITLE, "servers", NOT_FOUND)
-        return self._server_view(session, server)
-
-    async def server_save(self, request: Request) -> Response:
         id = request.path_params["id"]
-        session, form, refused = await self._entry_form(request, f"{PATH}/{id}")
+        server = self.inventory.server(id)
+        return self._server_page(session, server) if server else self._no_server(session, id)
+
+    async def add_server(self, request: Request) -> Response:
+        session, refused = await self._guard(request, post=False)
+        if refused is not None:
+            return refused
+        typed = forms.read([KIND], request.query_params)
+        if typed.values:
+            return self._server_page(session, Server("", typed.values["kind"], "", ""))
+        return self._first_page(session, typed, KIND, title="Add a New Server", path=f"{PATH}/new", topic=TOPIC, related=BACK,
+                                legend="Select the product of the new server")
+
+    async def save_new_server(self, request: Request) -> Response:
+        session, form, refused = await self._posted(request, back=PATH, **BIG)
+        if refused is not None:
+            return refused
+        typed = forms.read([KIND], form)  # a hidden field of the page
+        if not typed.values:
+            return self._redirect(f"{PATH}/new")
+        return await self._save_server(request, session, form, Server("", typed.values["kind"], "", ""))
+
+    async def save_server(self, request: Request) -> Response:
+        id = request.path_params["id"]
+        session, form, refused = await self._posted(request, back=f"{PATH}/{id}", **BIG)
         if refused is not None:
             return refused
         server = self.inventory.server(id)
-        if server is None:
-            return await self._missing(session, TITLE, "servers", NOT_FOUND)
-        return await self._server_post(session, form, server)
+        return await self._save_server(request, session, form, server) if server else self._no_server(session, id)
 
-    async def _server_post(self, session: Session, form, saved: Server) -> Response:
-        """“Save”, “Use the Certificate Presented” and “Use the Host Key Presented”."""
-        action = str(form.get("action") or "save")
-        if saved.id and action == "save" and form.get("digest") != self._server_digest(saved):
-            return self._server_view(session, saved, 409, error=CHANGED_MEANWHILE.format(by=saved.set_by or "another admin"))
-        wanted = [f for group in fields_of(saved.kind).values() for f in group]
-        values, texts, errors = read(wanted, form)
-        secrets = {k: values.pop(k) for k in (PASSWORD, APP_PASSWORD) if k in values}
-        plain = {k: v for k, v in values.items() if v is not None}
-        server = Server(**{**vars(saved), **plain, "tls_pem": plain.get("tls_pem", saved.tls_pem)})
-        problems = check_server(server)
-        for key, text in problems.items():
-            errors.setdefault(key, text)
-
-        if action in ("certificate", "key"):
-            if "host" in errors or (action == "key" and "ssh_port" in errors):
-                return self._server_view(session, saved, 400, texts=texts, errors={
-                    k: v for k, v in errors.items() if k in ("host", "ssh_port")})
-            return await self._server_identity(session, saved, server, texts, action)
-
+    async def _save_server(self, request: Request, session: Session, form: Any, saved: Server) -> Response:
+        """The buttons of the form: Save, and the two that read what the server presents. `saved`: the server as it is."""
+        action = form.get("action")
+        presented_ = action in ("certificate", "key")  # nothing is written: the digest is checked by the next Save
+        if saved.id and not presented_ and form.get("digest") != self._server_digest(saved):
+            return self._server_page(session, saved, 409, messages=[
+                ("error", texts.changed_meanwhile("This server", saved.set_by or ""))])
+        fields = [f for _legend, fields in groups_of(saved.kind) for f in fields]
+        there = {key for key in (PASSWORD, APP_PASSWORD) if saved.id and self.inventory.server_secret_info(saved.id, key)}
+        typed = forms.read(fields, form, kept=there)
+        if typed.absent:
+            return self.refusal(request, 400, INCOMPLETE)
+        secrets = {key: typed.values.pop(key, "") for key in (PASSWORD, APP_PASSWORD)}
+        server = dataclasses.replace(saved, **typed.values)
+        add_problems(typed, fields, check_server(server))
+        again = {"typed": typed, "lost": [f.key for f in fields if f.kind == "password" and form.get(f.name)]}
+        if presented_:
+            again["digest"] = str(form.get("digest") or "")
+            wrong = {key: typed.errors[key] for key in ("host", "ssh_port")[:2 if action == "key" else 1] if key in typed.errors}
+            if wrong:
+                return self._server_page(session, saved, 400, errors=wrong, messages=[("error", why) for why in wrong.values()],
+                                         **again)
+            return await self._show_presented(session, saved, server, again, action)
         for key, account in ((PASSWORD, "username"), (APP_PASSWORD, "app_username")):
-            if key not in secrets or secrets[key]:
-                continue
-            there = bool(saved.id and self.inventory.server_secret_info(saved.id, key))
             user = getattr(server, account)
-            moved = (server.host.casefold(), user) != (saved.host.casefold(), getattr(saved, account))
-            if user and there and moved:
-                errors.setdefault(key, AGAIN)
-            elif user and not there and key == PASSWORD:
-                errors.setdefault(key, "Type the account's password.")
-            elif user and not there:
-                errors.setdefault(key, "Type the password of the application administrator, or remove the account.")
-        if errors:
-            return self._server_view(session, saved, 400, texts=texts, errors=errors)
+            if not user or secrets[key]:
+                continue
+            if key in there and (server.host.casefold(), user) != (saved.host.casefold(), getattr(saved, account)):
+                typed.errors.setdefault(key, PASSWORD_AGAIN)
+            elif key not in there and key == APP_PASSWORD:
+                typed.errors.setdefault(key, APP_PASSWORD_NEEDED)
+        if typed.errors:
+            return self._server_page(session, saved, 400, errors=typed.errors, **again)
+        if server == saved and not any(secrets.values()):
+            session.flash.append(("info", texts.NO_CHANGE))
+            return self._redirect(f"{PATH}/{saved.id}")
         try:
             id = self.inventory.save_server(server, session.userid, secrets)
         except InventoryError as exc:
-            return self._server_view(session, saved, 409, texts=texts, error=str(exc))
+            return self._server_page(session, saved, 409, errors={"": str(exc)}, **again)
         log.info("%s %s the server %s (%s)%s", session.userid, "changed" if saved.id else "added", server.name, server.host,
                  ", with a new password" if any(secrets.values()) else "")
-        succeeded(session.flash, UPDATE if saved.id else ADD)
-        missing = self._server_needs(self.inventory.server(id))
-        if missing:
-            session.flash.append(("warning", f"{missing}. Cisco CLM cannot connect to this server before."))
+        session.flash.append(("info", texts.UPDATED if saved.id else texts.ADDED))
+        needs = self._server_needs(self.inventory.server(id))
+        if needs:
+            session.flash.append(("warning", f"{needs}. Cisco CLM cannot connect to this server before."))
         return self._redirect(f"{PATH}/{id}")
 
-    async def _server_identity(self, session: Session, saved: Server, server: Server, texts: dict[str, Any],
-                               action: str) -> Response:
-        """What the server presents, put in its field for the admin to compare: nothing is saved."""
-        async def fetch():
+    async def _show_presented(self, session: Session, saved: Server, server: Server, again: dict[str, Any],
+                              action: str) -> Response:
+        """What the server presents, put in its field for the administrator to compare: nothing is saved."""
+        async def fetch() -> Any:
             try:
                 if action == "key":
                     return await asyncio.to_thread(ssh.presented_host_key, server.host, server.ssh_port, 15.0)
@@ -303,29 +365,67 @@ class ServerPages(EntryPages):
             except (certs.CertError, DeviceError) as exc:
                 return exc
 
-        found = await self._bounded(session, fetch(), busy=None)
+        found = await self.bounded(session, fetch())
         if found is None or isinstance(found, Exception):
             text = sentence(found) if found is not None else f"{server.host} is not answering yet. Try again in a moment."
-            return self._server_view(session, saved, 502, texts=texts, error=text)
+            return self._server_page(session, saved, 502, messages=[("error", text)], **again)
+        shown = again["typed"].texts
         if action == "key":
-            kind, key = found
-            session.flash.append(("warning", KEY_NOTE.format(host=server.host, kind=kind, key=key)))
-            return self._server_view(session, saved, texts={**texts, "ssh_host_key": key})
-        session.flash.append(("warning", CERT_NOTE))
-        return self._server_view(session, saved, texts={**texts, "tls_pem": certs.chain_pem(found).strip()}, chain=found,
-                                 cert_host=server.host)
+            kind, shown["ssh_host_key"] = found
+            text = KEY_NOTE.format(host=server.host, kind=kind, key=shown["ssh_host_key"])
+            return self._server_page(session, saved, messages=[("warning", text)], **again)
+        shown["tls_pem"] = certs.chain_pem(found).strip()
+        return self._server_page(session, saved, messages=[("warning", CERT_NOTE)], chain=found, **again)
 
-    async def server_test(self, request: Request) -> Response:
-        """“Test Connection”, as saved: what a renewal needs, read only."""
+    async def ask_delete_server(self, request: Request) -> Response:
+        session, refused = await self._guard(request, post=False)
+        if refused is not None:
+            return refused
         id = request.path_params["id"]
-        session, _form, refused = await self._entry_form(request, f"{PATH}/{id}")
+        server = self.inventory.server(id)
+        if server is None:
+            return self._no_server(session, id)
+        path = f"{PATH}/{id}"
+        return self.question(session, title=TITLE, question=texts.delete_one("Server"), button=DELETE, path=f"{path}/delete",
+                             back=path, topic=TOPIC, related=BACK, messages=LOST, hidden={"key": key_of(server)},
+                             legend="Server to Delete", facts=[Fact("Name", server.name), Fact("Product", server.kind_name),
+                                                               Fact("Address", server.host)])
+
+    async def delete_server(self, request: Request) -> Response:
+        id = request.path_params["id"]
+        session, form, refused = await self._posted(request, back=PATH)
+        if refused is not None:
+            return refused
+        server = self.inventory.server(id)
+        if server is None or form.get("key") != key_of(server):
+            return self._no_server(session, id)
+        if self.state.engine.busy:
+            session.flash.append(("error", RUN_BUSY))
+            return self._redirect(f"{PATH}/{id}")
+        try:
+            self._delete_server(session, server)
+        except InventoryError as exc:
+            session.flash.append(("error", in_use(server.name, exc)))
+            return self._redirect(f"{PATH}/{id}")
+        session.flash.append(("info", texts.DELETED))
+        return self._redirect(PATH)
+
+    def _delete_server(self, session: Session, server: Server) -> None:
+        self.inventory.delete_server(server.id)
+        log.info("%s deleted the server %s", session.userid, server.name)
+
+    # ----- Test Connection ------------------------------------------------------------------------
+
+    async def test_server(self, request: Request) -> Response:
+        """What a renewal needs, as saved: read only."""
+        id = request.path_params["id"]
+        session, _form, refused = await self._posted(request, back=f"{PATH}/{id}")
         if refused is not None:
             return refused
         server = self.inventory.server(id)
         if server is None:
-            return await self._missing(session, TITLE, "servers", NOT_FOUND)
-
-        if id in self._server_tests:  # a second click, or another admin
+            return self._no_server(session, id)
+        if id in self._server_tests:  # a second click, or another administrator: the same test
             return self._redirect(f"{PATH}/{id}/test")
         checks = self._server_checks(server)
         test = self._server_tests[id] = ConnectionTest(session.userid, [what for what, _step in checks])
@@ -335,7 +435,7 @@ class ServerPages(EntryPages):
             try:
                 for what, step in checks:
                     try:
-                        said, kind = f"{await step()}.", "ok"
+                        said, kind = f"{await step()}.", "info"
                     except DeviceError as exc:
                         log.warning("test of %s by %s: %s", server.name, session.userid, exc)
                         said, kind = f"{exc}.", "error"
@@ -352,23 +452,29 @@ class ServerPages(EntryPages):
                 session.flash.extend(results)
             return True
 
-        if await self._bounded(session, work(), busy=None, wait=TEST_WAIT_SECONDS):
+        if await self.bounded(session, work(), seconds=TEST_WAIT_SECONDS):
             return self._redirect(f"{PATH}/{id}")
         return self._redirect(f"{PATH}/{id}/test")
 
-    async def server_test_page(self, request: Request) -> Response:
-        """A test in progress; the server's page, with the results, once it is over."""
+    async def server_test(self, request: Request) -> Response:
+        """A test in progress; the server's page, with the results, once it is over. "live=1": nobody asked, the page loads itself
+        again, and the session goes on aging."""
         id, live = request.path_params["id"], request.query_params.get("live") == "1"
         session, refused = await self._guard(request, post=False, refresh=not live)
         if refused is not None:
             return refused
         server, test = self.inventory.server(id), self._server_tests.get(id)
         if server is None:
-            return await self._missing(session, TITLE, "servers", NOT_FOUND)
+            return self._no_server(session, id)
         if test is None:
             return self._redirect(f"{PATH}/{id}")
-        return self._render("servertest.html", session, title=TITLE, server=server, by=test.by, steps=test.states(),
-                            seconds=int(time.monotonic() - test.started), live_seconds=TEST_LIVE_SECONDS)
+        text = ["The command line of a CUCM server takes up to a minute or two to open and to list the services."]
+        return self.page(
+            "ciscoapps/form.html", session, title=TITLE, topic=TOPIC, related=BACK, messages=[("info", TESTING)],
+            live=(TEST_LIVE_SECONDS, f"{PATH}/{id}/test?live=1"), groups=[Group("Connection Test", [
+                Fact("Server", f"{server.name} ({server.host})"),
+                Fact("Started", f"{int(time.monotonic() - test.started)} seconds ago, by {test.by}"),
+                *(Fact(what, state) for what, state in test.states())], text=text if server.vos else ())])
 
     def _server_checks(self, server: Server):
         clients = self.state.engine.clients(self.inventory)
@@ -376,7 +482,7 @@ class ServerPages(EntryPages):
         async def certificate_api() -> str:
             async with clients.vos(server) as client:
                 cert = await client.identity("tomcat")
-            return f"connected, tomcat certificate valid until {self._when(cert.not_after)}" if cert else "connected"
+            return f"connected, tomcat certificate valid until {self.when(cert.not_after)}" if cert else "connected"
 
         async def command_line() -> str:
             def states():
@@ -389,7 +495,7 @@ class ServerPages(EntryPages):
         async def expressway() -> str:
             async with clients.expressway(server) as client:
                 cert = await client.server_certificate()
-            return f"connected, server certificate valid until {self._when(cert.not_after)}" if cert else "connected"
+            return f"connected, server certificate valid until {self.when(cert.not_after)}" if cert else "connected"
 
         async def mmp() -> str:
             n = len(await asyncio.to_thread(clients.cms(server).files))
@@ -398,30 +504,3 @@ class ServerPages(EntryPages):
         if server.vos:
             return [("Certificate management (HTTPS)", certificate_api), ("Command line (SSH)", command_line)]
         return [("MMP (SSH)", mmp)] if server.cms else [("Provisioning API (HTTPS)", expressway)]
-
-    async def server_delete(self, request: Request) -> Response:
-        id = request.path_params["id"]
-        session, form, refused = await self._entry_form(request, f"{PATH}/{id}")
-        if refused is not None:
-            return refused
-        server = self.inventory.server(id)
-        if server is None:
-            return await self._missing(session, TITLE, "servers", NOT_FOUND)
-        if form.get("confirm") != "1":
-            return self._confirm(session, title=TITLE, path=f"{PATH}/{id}/delete", button="Delete", cancel=f"{PATH}/{id}",
-                                 legend="Server to Delete", hidden={"confirm": "1"},
-                                 question="You are about to permanently delete this server and its passwords from Cisco CLM. "
-                                          "Nothing changes on the server itself.",
-                                 facts=[("Name", server.name, ""), ("Product", server.kind_name, ""),
-                                        ("Address", server.host, "")])
-        if self.state.engine.busy:
-            session.flash.append(("error", RUN_BUSY))
-            return self._redirect(f"{PATH}/{id}")
-        try:
-            self.inventory.delete_server(id)
-        except InventoryError as exc:
-            session.flash.append(("error", str(exc)))
-            return self._redirect(f"{PATH}/{id}")
-        log.info("%s deleted the server %s", session.userid, server.name)
-        succeeded(session.flash, DELETE)
-        return self._redirect(PATH)

@@ -3,28 +3,27 @@
 Trusted Authorities shows what each trust store holds and lacks, as last read, and the authorities found in them.</p>
 
 <h3>Trust Stores</h3>
-<p>Needed counts the authorities a store must hold for the certificates Cisco CLM manages; Lacks names the ones it does not. Each
+<p>Needed counts the authorities a store must hold for the certificates Cisco CLM manages; State names the ones it lacks. Each
 renewal adds them before it installs the certificate. Expressways also get the authorities of the servers they connect to.</p>
-<dl>
-  <dt>Update Trust Stores</dt>
-  <dd>Adds what is missing on every server now, and deletes the authorities marked Remove. It asks for a confirmation, with
-    what would change. No service restarts.</dd>
-  <dt>Read Again</dt>
-  <dd>Reads them, with the certificates, as Check All does. Changes nothing.</dd>
-</dl>
 
 <h3>Authorities</h3>
-<p>Click one to see it, and to set a rule for it:</p>
+<p>The ones with a rule come first, then the ones that a certificate needs. Click one to see it, and to set a rule for it; Add
+New sets a rule for an authority that you paste. Without a rule, Cisco CLM never deletes an authority.</p>
+{%- import "ciscoapps/fields.html" as kit with context %}
+
+<h3>Rule Information</h3>
+{{ kit.descriptions(trusted) }}
+
+<h3>Buttons</h3>
 <dl>
-  <dt>Keep</dt>
-  <dd>Added to every trust store Cisco CLM looks after, for example the authority of a partner.</dd>
-  <dt>Remove</dt>
-  <dd>Deleted from every trust store at the next Update Trust Stores, for example an authority you retired. One that a
-    certificate in use needs stays, and Cisco's own authorities cannot be marked.</dd>
+  <dt>Update Trust Stores</dt>
+  <dd>Adds what is missing on every server now, and deletes the authorities marked Remove. Asks first, with what would change. No
+    service restarts.</dd>
+  <dt>Read Again</dt>
+  <dd>Reads them, with the certificates, as Check All does. Changes nothing.</dd>
   <dt>Forget the Rule</dt>
-  <dd>The authority is then left as it is on each server.</dd>
+  <dd>Asks first. The authority is then left as it is on each server.</dd>
 </dl>
-<p>Without a rule, Cisco CLM never deletes an authority. Add New sets a rule for an authority you paste.</p>
 
 <h3>Related Topics</h3>
 <ul>

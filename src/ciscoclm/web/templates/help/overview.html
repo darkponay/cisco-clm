@@ -35,8 +35,8 @@ it can: a certificate already signed is installed, not asked for twice.</p>
 
 <h3>To begin</h3>
 <ol>
-  <li>System > <a href="{{ help_url }}/renewal-schedule">Renewal Schedule</a>: set Daily Renewal to No until your tests are
-    done. It is on from the start, and restarts services at night.</li>
+  <li>System > <a href="{{ help_url }}/renewal-schedule">Renewal Schedule</a>: set Daily Renewal to Disabled until your tests
+    are done. It is on from the start, and restarts services at night.</li>
   <li>System > <a href="{{ help_url }}/lets-encrypt-settings">Let's Encrypt Settings</a>: accept its agreement. Certificates >
     <a href="{{ help_url }}/dns-accounts">DNS Account</a>: add the account of your domains. (Or add a certificate
     authority of your own.)</li>
@@ -44,7 +44,7 @@ it can: a certificate already signed is installed, not asked for twice.</p>
   <li>Certificates > <a href="{{ help_url }}/certificates">Certificate</a>: add each certificate, then Check, then Test
     Renewal.</li>
   <li>System > <a href="{{ help_url }}/email-notifications">Email Notifications</a>: be told of what fails.</li>
-  <li>Renew a first certificate with Renew Now, in a quiet hour. Then set Daily Renewal to Yes.</li>
+  <li>Renew a first certificate with Renew Now, in a quiet hour. Then set Daily Renewal to Enabled.</li>
 </ol>
 
 <h3>How the pages work</h3>
@@ -56,8 +56,9 @@ it can: a certificate already signed is installed, not asked for twice.</p>
   <li>The <b>title bar</b> holds the page's title and its Related Links; the <b>toolbar</b> below it holds the
     page's actions (Save, Delete, Test Connection, Renew Now…), repeated at the bottom of the page.</li>
   <li>The <b>Status</b> box tells what the last action did, or "Status: Ready".</li>
-  <li>A <b>Find and List</b> page lists records 50 per page, with a search row: a field, a condition (begins
-    with, contains, ends with, is exactly, is empty, is not empty) and a text, then Find.</li>
+  <li>A <b>Find and List</b> page lists the records. To search: a field, a condition (begins with, contains, ends with, is
+    exactly, is empty, is not empty) and a text, then Find; + adds a condition. A click on a heading sorts the list. Tick
+    records, then Delete Selected deletes them together.</li>
 </ul>
 <p>Every administrator manages every server and certificate; each change and each run is logged with the administrator's
 user ID. Who is an administrator is decided in CUCM, for all the applications of this server: see

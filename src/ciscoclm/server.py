@@ -14,10 +14,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import asynccontextmanager, suppress
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from ciscoapps_client import CiscoApps, Refused, Settings, Unavailable
 from starlette.applications import Starlette
@@ -28,12 +28,13 @@ from starlette.routing import Route
 
 from ciscoclm.certinfo import CertInfo, from_pem
 from ciscoclm.clients import Clients
-from ciscoclm.config import PAGE_SECTIONS, Config, ConfigError
+from ciscoclm.config import PAGE_SECTIONS, Config, ConfigError, NotifyConfig
 from ciscoclm.config import parse as parse_settings
 from ciscoclm.engine import Engine
 from ciscoclm.history import OUTCOMES
 from ciscoclm.inventory import CUCM, IN_SERVICE, INSTALLED, Certificate, Inventory, Server
-from ciscoclm.store import Store, StoreError
+from ciscoclm.notify import SMTP_PASSWORD, NotifyError
+from ciscoclm.store import Store
 
 if TYPE_CHECKING:
     from ciscoclm.web.views import AdminViews
@@ -60,7 +61,7 @@ class State:
         self.store = store
         self.apps = apps
         self.shared = kept_settings(store)
-        self.engine = Engine(store, self.current, clients=clients, installed=self._installed)
+        self.engine = Engine(store, self.current, clients=clients, installed=self._installed, mail=self.mail)
         self._new_certificate = asyncio.Event()
         self._given: set[str] = set()  # the certificates (SHA-256) cisco-apps took, or refused for good
 
@@ -68,13 +69,29 @@ class State:
 
     def current(self) -> Config:
         """The configuration in force for a run that starts now: the settings of the pages as saved, and cisco-apps' time
-        zone."""
+        zone. A section that cannot be used (the pages never save one: the database was changed by hand) stays as it was at
+        the start, without the others."""
+        stored, sections = self.store.settings(), {}
+        for name in PAGE_SECTIONS:
+            try:
+                sections[name] = getattr(self._section(name, stored), name)
+            except ConfigError as exc:
+                log.error("the settings saved are not usable (%s): those of the start are kept", exc)
+                sections[name] = getattr(self.cfg, name)
+        return replace(self.cfg, timezone=self.shared.timezone, **sections)
+
+    def _section(self, name: str, stored: Mapping[str, Any]) -> Config:
+        """This section as saved, checked alone: no rule goes from one section to another. Raises ConfigError."""
+        return parse_settings({}, self.cfg.path, {key: v for key, v in stored.items() if key.startswith(f"{name}.")})
+
+    def mail(self) -> tuple[NotifyConfig, str]:
+        """The mail settings as saved now, and the mail account's password: it was typed for these server and account, and
+        goes to no other. Raises NotifyError when they cannot be used."""
         try:
-            fresh = parse_settings({}, self.cfg.path, self.store.settings())
-        except (ConfigError, StoreError) as exc:  # never saved by the pages: the database was changed by hand
-            log.error("the renewal settings saved are not usable (%s): those of the start are kept", exc)
-            fresh = self.cfg
-        return replace(self.cfg, timezone=self.shared.timezone, **{name: getattr(fresh, name) for name in PAGE_SECTIONS})
+            cfg = self._section("notify", self.store.settings()).notify
+        except ConfigError as exc:
+            raise NotifyError(f"the settings saved cannot be used ({exc}): save System > Email Notifications again") from None
+        return cfg, self.store.secret(SMTP_PASSWORD) or ""
 
     async def take_settings(self, settings: Settings) -> None:
         """cisco-apps' settings, at the start and each time they change."""
@@ -187,8 +204,8 @@ def create_app(state: State, *, run_jobs: bool = True, admin: AdminViews | None 
                     await task
             await state.aclose()
 
-    # Starlette's own answers (404, 405, ...) carry the config page's security headers too.
-    errors = {HTTPException: admin.http_error} if admin is not None else None
+    # Starlette's own answers (404, 405, 500...) are the pages' too, with their security headers.
+    errors = {HTTPException: admin.http_error, Exception: admin.server_error} if admin is not None else None
     app = Starlette(routes=[*admin_routes, Route("/health", health)], lifespan=lifespan, exception_handlers=errors)
     # No "add/remove the trailing slash" redirects: behind Apache they would point
     # browsers to the backend's own address (http://cisco-clm/..., Apache's name for it).

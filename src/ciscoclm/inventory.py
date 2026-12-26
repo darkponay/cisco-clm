@@ -17,6 +17,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, fields
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from ciscoclm.certinfo import CertInfo, from_pem
 from ciscoclm.config import MAX_DAYS_BEFORE, MAX_PEM

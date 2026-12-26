@@ -23,7 +23,11 @@ The pages look and work like CUCM's own administration pages, in English. Each p
 | **Help > Contents**, **Help > This Page** | the online help, in a window of its own |
 | **Help > About** | the page that opens first: the version, the certificates to look at, your previous login |
 
-The **Status** box, at the top of each page, says what the last action did and what is wrong.
+The **Status** box, at the top of each page, says what the last action did and what is wrong. On a settings page, a
+click on an underlined name opens its description.
+
+To delete several servers, certificates or DNS accounts together: check their boxes in the list, then click **Delete
+Selected**.
 
 A **run** is one piece of work: a renewal, a check, or an update of the trust stores. The daily renewal is a run
 started by "Schedule". One run at a time: another one is refused until the first has ended.
@@ -44,7 +48,7 @@ first.
 | Installed, not in service: a restart is needed | the server has the new certificate, and still presents the old one (seen for tomcat and Expressway only) |
 | Expired, No certificate installed, Signed by a test authority | renew it now |
 | Not readable, Last check failed | Cisco CLM could not read it, and does not renew it: the text says why |
-| Not renewed (disabled) | **Renew Automatically** is No on its page |
+| Not renewed (disabled) | **Renew Automatically** is not checked on its page |
 | Not read yet | no run has read it: click **Check** on its page |
 
 To read them now: click **Check All**. It reads every certificate that has **Renew Automatically**, and the trust stores
@@ -98,7 +102,7 @@ If this server is off at that time, the run of the day is not done later. The ne
 
 To restart the services yourself:
 
-1. Open the certificate's page and set **Put in Service** to No. Click **Save**.
+1. Open the certificate's page and uncheck **Put in Service**. Click **Save**.
 2. After a renewal, the result in the run is "Installed, not in service", with the services to restart.
 3. Restart them when you can.
 
@@ -106,7 +110,7 @@ Cisco CLM sees which certificate the web pages of a server use (tomcat, Expressw
 **Check**: the list says "Valid" again. It cannot see it for the other certificates, such as CallManager: the daily run
 repeats "Installed, not in service" until the next renewal, even after your restart.
 
-To renew nothing by itself: set **Daily Renewal** to No. The runs you start still work.
+To renew nothing by itself: set **Daily Renewal** to "Disabled". The runs you start still work.
 
 ## Change a certificate
 
@@ -116,8 +120,8 @@ renewal.
 - **A name to add**: type it in **Subject Alternative Names**. If the certificate was issued through Cisco CLM, the next
   daily renewal renews it, with the new name. Otherwise, click **Renew Now**.
 - **Another authority**: choose the **Issuer**. The next daily renewal renews the certificate with it.
-- **Another delay**: type a number in **Renew Before the End (days)**. Empty, the general number applies.
-- **No renewal for a time**: set **Renew Automatically** to No.
+- **Another delay**: type a number of days in **Renew Before the End**. Empty, the general number applies.
+- **No renewal for a time**: uncheck **Renew Automatically**.
 
 To copy a certificate issued: click **Download** in "Certificates Issued". The file holds the certificate and its chain,
 never a key.
@@ -126,15 +130,15 @@ To forget a certificate: click **Delete**. The one on the server stays until it 
 
 ## Change a server
 
-To change a server's password: open its page on **Servers > Server**, type the new password, click **Save**, then **Test
-Connection**.
+To change a server's password: open its page on **Servers > Server**, type the new password twice, click **Save**, then
+**Test Connection**.
 
 For another address or another account, type the password again: a saved password is never sent elsewhere.
 
 When the server was reinstalled, or its certificate was changed without Cisco CLM, set its new identity:
 [the server is not the one Cisco CLM knows](troubleshoot.md#a-server-refuses-the-login-or-is-not-recognized).
 
-To take a server out of Cisco CLM: first delete its certificates, and unselect it in **Also Restart On** and **Also
+To take a server out of Cisco CLM: first delete its certificates, and uncheck it in **Also Restart On** and **Also
 Trusted By** of the others. Then click **Delete** on its page. Nothing changes on the server itself.
 
 ## Use Let's Encrypt
@@ -153,11 +157,11 @@ To check the CAA records of your domains:
    add.
 
 A domain's CAA records say which authorities may sign for it, and may name the accounts allowed. When you clean up a
-DNS zone, keep the record shown in **Its CAA Record**.
+DNS zone, keep the record shown in **CAA Record**, on this page.
 
-To try with Let's Encrypt's test service: set **Let's Encrypt Service** to "Test (staging)" on **System > Let's Encrypt
-Settings**. Every renewal then goes through the signature, and installs nothing, because nobody trusts what this service
-signs. Choose "Production" again afterwards: until then, nothing is renewed with Let's Encrypt.
+To try with Let's Encrypt's test service: set **Let's Encrypt Service** to "Test (nothing is installed)" on **System >
+Let's Encrypt Settings**. Every renewal then goes through the signature, and installs nothing, because nobody trusts
+what this service signs. Choose "Production" again afterwards: until then, nothing is renewed with Let's Encrypt.
 
 ## Use a DNS provider that is not in the list
 
@@ -182,7 +186,7 @@ years, and the other systems must trust it. The **issuing** one lasts 15 years, 
 To use one you have: **Certificates > Certificate Authority**, **Add New**, "Bring in an authority made elsewhere".
 Paste the root certificate, the issuing certificate and the issuing certificate's private key, in PEM format.
 
-To choose how long its certificates last: set **Validity of Its Certificates (days)** on its page, 825 by default.
+To choose how long its certificates last: set **Validity of Its Certificates** on its page, 825 days by default.
 Apple's systems refuse more than 825.
 
 ## Take the root key off the server
@@ -192,7 +196,7 @@ The root key is needed again only to replace the issuing certificate. Do not lea
 1. Open the authority's page.
 2. Type a passphrase of 12 characters at least, twice, then click **Download the Root Key**.
 3. Check that the file opens with its passphrase, and keep it offline.
-4. Reload the page, then click **Delete the Root Key**.
+4. Click **Delete the Root Key**, then confirm.
 
 An authority you brought has no root key here.
 

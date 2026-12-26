@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cisco-clm"
-version = "0.2.1"
+version = "0.3.0"
 description = "Cisco Certificate Lifecycle Manager: keeps the certificates of Cisco Unified Communications servers valid"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -33,7 +33,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "ciscoclm" = ["anchors/*.pem"]
-"ciscoclm.web" = ["templates/*.html", "templates/help/*.html", "static/*.css"]
+"ciscoclm.web" = ["templates/*.html", "templates/help/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

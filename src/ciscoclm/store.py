@@ -344,7 +344,10 @@ class Store:
 
     def _read(self, sql: str, args: tuple = ()) -> list[sqlite3.Row]:
         with self._lock:
-            return self._db.execute(sql, args).fetchall()
+            try:
+                return self._db.execute(sql, args).fetchall()
+            except OverflowError:  # an id of 30 digits, typed in an address: no row has it
+                return []
 
     def data_version(self) -> int:
         return self._read("SELECT value FROM meta WHERE key = 'data_version'")[0][0]
@@ -352,13 +355,16 @@ class Store:
     # ----- the configuration set on the config page ---------------------
 
     def settings(self) -> dict[str, Any]:
-        """The settings set on the config page: {"section.name": value}."""
+        """The settings set on the config page: {"section.name": value}. A null written by hand is a setting not set; a text
+        that is not JSON is given as it is: config.py says if it can be used, and the pages can replace it."""
         out = {}
         for r in self._read("SELECT key, value FROM setting"):
             try:
-                out[r["key"]] = json.loads(r["value"])
+                value = json.loads(r["value"])
             except ValueError:
-                raise StoreError(f"setting {r['key']} is not readable: set it again on the config page") from None
+                value = str(r["value"])
+            if value is not None:
+                out[r["key"]] = value
         return out
 
     def setting_info(self) -> dict[str, tuple[str, str | None]]:

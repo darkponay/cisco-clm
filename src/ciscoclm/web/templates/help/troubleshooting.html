@@ -9,9 +9,9 @@ certificate, and Everything It Did says where it stopped.</p>
   <dd>The renewals of the last days failed, or none was started. Read the last runs. If there is none, look at Daily Renewal
     on <a href="{{ help_url }}/renewal-schedule">Renewal Schedule</a>.</dd>
   <dt>"Installed, not in service: a restart is needed"</dt>
-  <dd>The server has the new certificate, and its services still use the old one. The certificate's page has Put in Service
-    set to No, or a restart failed. Restart the services named in the run, or set Put in Service to Yes: the next daily
-    renewal restarts them.</dd>
+  <dd>The server has the new certificate, and its services still use the old one. Put in Service is not
+    checked on the certificate's page, or a restart failed. Restart the services named in the run, or check Put in Service: the
+    next daily renewal restarts them.</dd>
   <dt>"Not readable: ...", or "Last check failed: ..."</dt>
   <dd>Cisco CLM could not read the certificate, and never renews one it cannot read. The text says why: often the server's
     address, account or identity. Correct it on <a href="{{ help_url }}/servers">Server</a>, then click Check.</dd>

@@ -73,7 +73,7 @@ The pages have their own help: **Help > Contents**, and **Help > This Page**.
 
 ## Status
 
-> Cisco CLM 0.2.1. The connections to real servers of each product, and the reading of their certificates, work. "Test
+> Cisco CLM 0.3.0. The connections to real servers of each product, and the reading of their certificates, work. "Test
 > Renewal" passed on a real Unity Connection, with Let's Encrypt's test service. No certificate has been
 > installed on a real server yet: begin with a test server, and read
 > [what was not tested](docs/develop.md#not-tested).

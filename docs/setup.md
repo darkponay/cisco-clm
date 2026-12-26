@@ -5,7 +5,7 @@ The examples use `svc.example.net` for the server. Put your own name in its plac
 ## Before you begin
 
 - Cisco Apps is installed on the server and set up:
-  https://github.com/darkponay/cisco-apps, version 1.2.0 or later (its
+  https://github.com/darkponay/cisco-apps, version 1.3.0 or later (its
   [Set up](https://github.com/darkponay/cisco-apps/blob/main/docs/setup.md)).
 - You have an administrator account on each server whose certificates you want to renew:
 
@@ -34,7 +34,7 @@ The examples use `svc.example.net` for the server. Put your own name in its plac
    `https://github.com/darkponay/cisco-clm`
 
 3. The page says what it found. Click **Install**, and wait for "Installation Status" to say "Installation successful:
-   Cisco Certificate Lifecycle Manager 0.2.1 is installed and running." (with the version you install). You may leave
+   Cisco Certificate Lifecycle Manager 0.3.0 is installed and running." (with the version you install). You may leave
    the page meanwhile: the installation goes on.
 
 The first installation restarts Apache: every application of the server is unreachable for a few seconds.
@@ -58,15 +58,15 @@ due at once.
 
 1. Open `https://svc.example.net/`, choose "Cisco Certificate Lifecycle Manager" in **Navigation**, and log in with your
    CUCM account. The About page opens.
-2. Open **System > Renewal Schedule**. Set **Daily Renewal** to No, then click **Save**. The Status box says
-   "Settings saved (1): they apply to the next run."
+2. Open **System > Renewal Schedule**. Set **Daily Renewal** to "Disabled", then click **Save**. The Status box says
+   "Update successful".
 
 ### 2. Choose who signs
 
 For Let's Encrypt:
 
-1. Open **System > Let's Encrypt Settings**. Read the agreement (the link is on the page), set **Subscriber Agreement
-   Accepted** to Yes, then click **Save**.
+1. Open **System > Let's Encrypt Settings**. Click **Read the Agreement**, check **Subscriber Agreement Accepted**, then
+   click **Save**.
 2. If your internal DNS answers for the same domains as the public one, type public servers in **DNS Servers**, for
    example 9.9.9.9 and 1.1.1.1, one per line. Click **Save**.
 3. Open **Certificates > DNS Account**, then **Add New**. Select the provider, then click **Next**.
@@ -80,7 +80,8 @@ For an internal authority:
 1. Open **Certificates > Certificate Authority**, then **Add New**. Select "Create a new authority", then click
    **Next**.
 2. Type the names, then click **Save**.
-3. Download the root certificate from its page. Install it on every system that connects to the servers.
+3. Click **Download** in "Root Certificate Information", on its page. Install the file on every system that connects to
+   the servers.
 4. Keep the root key offline: see [Take the root key off the server](use.md#take-the-root-key-off-the-server).
 
 ### 3. Add the servers
@@ -88,15 +89,15 @@ For an internal authority:
 Add each server by its own address: the publisher and each subscriber, each Expressway, each Meeting Server.
 
 1. Open **Servers > Server**, then **Add New**. Select the product, then click **Next**.
-2. Type the name, the address and the account's name. Leave the password for step 5: the buttons of steps 3 and 4 show
+2. Type the name, the address and the account's name. Leave the passwords for step 5: the buttons of steps 3 and 4 show
    the page again with the password fields empty.
 3. If the server's certificate was not signed by a public authority, click **Use the Certificate Presented**. Compare
    the SHA-256 fingerprint with the server's own, as the page says. (A Meeting Server does not have this button.)
 4. Click **Use the Host Key Presented**. Compare the key with the server's own, from its console. (An Expressway does
    not have this button.)
-5. Type the **Password**. For CallManager, TVS, CAPF and the like, also fill in **Application Administrator** and
+5. Type the **Password**, twice. For CallManager, TVS, CAPF and the like, also fill in **Application Administrator** and
    **Application Password**.
-6. Click **Save**. The page's "State" must be "Everything it needs is set".
+6. Click **Save**. In "Server Status", the "State" must be "Everything it needs is set".
 7. Click **Test Connection**. Each line must say "connected". The command line of a CUCM server may take a minute or
    two. The application administrator is not tried here: its password is used at the first restart that needs it.
 
@@ -122,7 +123,7 @@ Add each server by its own address: the publisher and each subscriber, each Expr
 1. Renew a first certificate by hand, on a test server and in a quiet hour: **Renew Now** on its page. The page names
    what restarts, and asks for a confirmation.
 2. When it is in service, open **System > Renewal Schedule**. Choose a **Time of Day** when services may restart, set
-   **Daily Renewal** to Yes, then click **Save**.
+   **Daily Renewal** to "Enabled", then click **Save**.
 
 ## Check that it works
 
